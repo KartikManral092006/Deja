@@ -1,26 +1,41 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from deja.domain import LookalikeKind
+from deja.support.catalogue import FIXES
+
+MIN_HELP_REPEATS = 2
+
+
+class Split(StrEnum):
+    DEV = "dev"
+    EVAL = "eval"
 
 
 class GeneratorConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     seed: int = 0
+    split: Split = Split.DEV
     start: AwareDatetime = datetime(2026, 12, 1, tzinfo=UTC)
     duration_days: int = Field(default=30, ge=14, le=365)
-    account_count: int = Field(default=200, ge=40, le=100_000)
+    account_count: int = Field(default=200, ge=60, le=100_000)
     sessions_per_account: float = Field(default=4.0, gt=0)
-    campaign_count: int = Field(default=5, ge=1)
-    control_campaign_count: int = Field(default=2, ge=0)
+    help_ticket_count: int = Field(default=40, ge=0)
+    genuine_change_count: int = Field(default=40, ge=0)
+    campaign_count: int = Field(default=5, ge=1, le=40)
+    control_campaign_count: int = Field(default=2, ge=0, le=40)
     min_victims: int = Field(default=4, ge=2)
     max_victims: int = Field(default=7, ge=2)
     infrastructure_reuse: float = Field(default=0.6, ge=0.0, le=1.0)
+    probe_share: float = Field(default=0.75, ge=0.0, le=1.0)
+    attacker_step_up_pass_rate: float = Field(default=0.3, ge=0.0, le=1.0)
+    genuine_step_up_fail_rate: float = Field(default=0.15, ge=0.0, le=1.0)
     lookalikes_per_kind: int = Field(default=3, ge=1)
 
     @property
@@ -42,5 +57,11 @@ class GeneratorConfig(BaseModel):
             raise ValueError(
                 f"{self.reserved_accounts} accounts are needed for victims and look-alikes, "
                 f"but account_count is {self.account_count}"
+            )
+        minimum_tickets = MIN_HELP_REPEATS * len(FIXES)
+        if 0 < self.help_ticket_count < minimum_tickets:
+            raise ValueError(
+                f"help_ticket_count must be 0 or at least {minimum_tickets} "
+                f"so every issue repeats at least {MIN_HELP_REPEATS} times"
             )
         return self

@@ -1,0 +1,99 @@
+[reference]
+dev = [
+    "I already informed your team about this over {earlier_channel} on {earlier_day}.",
+    "As I told your colleague over {earlier_channel} on {earlier_day}, this was expected.",
+]
+eval = [
+    "Your colleague knows about this, I explained everything over {earlier_channel} on {earlier_day}.",
+    "I had mentioned this when I contacted you over {earlier_channel} on {earlier_day}.",
+]
+
+[[story]]
+story = "relocation"
+claim.dev = [
+    "I'm moving to {country} next week to join {employer}, and my Indian number will stop working after {day}.",
+    "I have got a job with {employer} in {country}, so I'll be shifting there soon and my number here will be closed.",
+]
+claim.eval = [
+    "I'm relocating to {country} for a role at {employer}. My current mobile number goes inactive after {day}.",
+    "I will be joining {employer} in {country} shortly, so please note my Indian SIM will be disconnected.",
+]
+change.dev = [
+    "I have moved to {country} for my job at {employer} and my old number is switched off. Please update my registered mobile to {new_number}.",
+    "Now that I'm settled in {country} with {employer}, kindly change my registered number to my new one, {new_number}.",
+]
+change.eval = [
+    "I'm in {country} now, working at {employer}. My Indian number no longer works, so please register {new_number} instead.",
+    "Since I joined {employer} in {country} my old SIM is closed. Please make {new_number} my registered mobile number.",
+]
+
+[[story]]
+story = "family_helper"
+claim.dev = [
+    "I am {age} and not comfortable with banking apps, so my {relation} {helper_name} will call you to handle my account.",
+    "I am {age} years old and my eyesight is weak, so from now on my {relation} {helper_name} will manage my account with you.",
+]
+claim.eval = [
+    "I am {age} and find the app very difficult. My {relation}, {helper_name}, will be contacting you for my banking needs.",
+    "I am getting old, {age} now, and I have asked my {relation} {helper_name} to speak to the bank on my behalf.",
+]
+change.dev = [
+    "This is {helper_name}, I look after the bank work for the account holder in my family. Please register my number {new_number} so the OTPs come to me.",
+    "Hello, I'm {helper_name}, calling for my elderly family member who holds this account. Kindly update the registered mobile to {new_number}.",
+]
+change.eval = [
+    "I'm {helper_name}. The account holder is my family member and can't manage the app, so please put {new_number} as the registered number.",
+    "My name is {helper_name}, I handle this account for my relative now. Change the mobile number on it to {new_number}, please.",
+]
+
+[[story]]
+story = "number_porting"
+claim.dev = [
+    "I'm porting my mobile number to {operator} next week, so it may not receive SMS for a few days.",
+    "I am switching my number to {operator} soon and the port can take a few days, so I may share a temporary number.",
+]
+claim.eval = [
+    "I've requested a port to {operator}; during the switch my number might not get any messages.",
+    "I'm moving my SIM to {operator} and was told SMS will stop for some days while it ports.",
+]
+change.dev = [
+    "My number is being ported to {operator} and I'm not getting any OTPs. Please set my temporary number {new_number} as registered for now.",
+    "The port to {operator} is still going on and SMS is not working. Kindly register {new_number} in the meantime.",
+]
+change.eval = [
+    "Because of the {operator} porting my SMS is down. Please switch my registered mobile to the temporary {new_number}.",
+    "Still waiting for the port to {operator} to finish, no OTPs are arriving. Update the number to {new_number} please.",
+]
+
+[[story]]
+story = "lost_phone"
+change.dev = [
+    "I lost my phone at {place} yesterday. Please change my registered mobile to {new_number} today, I have to pay {reason}.",
+    "My phone went missing at {place}. I've got a new SIM, {new_number}, please update it quickly because {reason} is due.",
+]
+change.eval = [
+    "Lost my mobile somewhere around {place}. Kindly move my account to {new_number}, I urgently need to pay {reason}.",
+    "I can't find my phone since I was at {place}. Please register my new number {new_number}, {reason} has to be paid today.",
+]
+
+[[story]]
+story = "sim_damaged"
+change.dev = [
+    "My SIM stopped working and the {operator} store says a replacement takes a week. Please update my number to {new_number}, I need OTPs for {reason}.",
+    "The SIM in my phone is damaged and {operator} can't replace it quickly, so I took a new number, {new_number}. Please register it.",
+]
+change.eval = [
+    "{operator} told me my damaged SIM can't be replaced for days. Please change my registered mobile to {new_number}, I have to pay {reason}.",
+    "My old SIM is dead and the {operator} store is not helping. I'm using {new_number} now, please update my account.",
+]
+
+[[story]]
+story = "phone_stolen"
+change.dev = [
+    "My phone was snatched near {place} last night and I have filed a complaint. Please move my account to my new number {new_number}.",
+    "Someone stole my phone at {place}. I've blocked the SIM. Please register {new_number} as my mobile number urgently.",
+]
+change.eval = [
+    "My mobile got stolen close to {place}, police complaint is done. Update my registered number to {new_number} right away.",
+    "I was robbed near {place} and lost my phone. Please change the number on my account to {new_number}, I need to pay {reason}.",
+]

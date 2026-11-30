@@ -1,0 +1,95 @@
+[[issue]]
+fix_id = "raise_upi_dispute"
+weight = 4
+text.dev = [
+    "Hi, I paid ₹{amount} to {payee} over UPI on {day}. The money left my account but {payee} says nothing arrived.",
+    "My UPI payment of ₹{amount} on {day} shows as debited, but the receiver {payee} never got it. What should I do?",
+]
+text.eval = [
+    "₹{amount} went out of my account on {day} for a UPI transfer to {payee}, and they still haven't received a single rupee.",
+    "Sent money to {payee} on {day}, ₹{amount}. My balance dropped but the transfer never reached them. Please check.",
+]
+
+[[issue]]
+fix_id = "trace_merchant_refund"
+weight = 3
+text.dev = [
+    "{merchant} says they refunded ₹{amount} on {day}, but I don't see it in my account yet.",
+    "I returned an order and {merchant} confirmed a refund of ₹{amount} on {day}. Where is my money?",
+]
+text.eval = [
+    "Refund of ₹{amount} from {merchant} was processed on {day} according to them, but nothing has come to my account.",
+    "{merchant} keeps telling me the ₹{amount} refund left their side on {day}. My account shows nothing.",
+]
+
+[[issue]]
+fix_id = "enable_international_usage"
+weight = 2
+text.dev = [
+    "I'm in {country} and my debit card keeps getting declined at every shop.",
+    "My card was declined when I tried to pay on a website based in {country}. Is there a block on it?",
+]
+text.eval = [
+    "Travelling in {country} right now and none of my card payments go through. Please help, I have no cash.",
+    "Every time I pay a {country} website with my debit card it fails. The card works fine in India.",
+]
+
+[[issue]]
+fix_id = "reupload_kyc_documents"
+weight = 2
+text.dev = [
+    "My KYC update has shown 'pending' for {waited} days now. When will it finish?",
+    "I submitted my KYC documents {waited} days ago and the app still says under review.",
+]
+text.eval = [
+    "It has been {waited} days since I updated my KYC and the status has not changed at all.",
+    "KYC still stuck on pending after {waited} days. Did something go wrong with my documents?",
+]
+
+[[issue]]
+fix_id = "reset_upi_pin"
+weight = 2
+text.dev = [
+    "I entered the wrong UPI PIN a few times on {day} and now UPI is locked.",
+    "My UPI PIN got blocked after wrong attempts. How do I unlock it?",
+]
+text.eval = [
+    "UPI is saying PIN attempts exceeded since {day}, I can't make any payment now.",
+    "I forgot my UPI PIN, tried a few guesses, and now it is locked. Please help me get it working.",
+]
+
+[[issue]]
+fix_id = "clear_device_binding"
+weight = 3
+text.dev = [
+    "Since the app updated on {day} it shows error E-417 and closes every time I open it.",
+    "After the latest app update I only get 'E-417: device not recognised' and can't log in.",
+]
+text.eval = [
+    "Your app is giving me E-417 since {day}. Reinstalling did not help at all.",
+    "Error code E-417 appears right after the splash screen. This started with the update on {day}.",
+]
+
+[[issue]]
+fix_id = "regenerate_statement"
+weight = 2
+text.dev = [
+    "My e-statement for {month} never came, every other month is there.",
+    "I need my {month} statement for a loan application but it's missing from the app.",
+]
+text.eval = [
+    "The {month} statement is not in my email or in the app. All other months are fine.",
+    "Can you send the account statement for {month}? It never got generated for me.",
+]
+
+[[issue]]
+fix_id = "revoke_duplicate_mandate"
+weight = 2
+text.dev = [
+    "My AutoPay for {merchant} took ₹{amount} twice on {day}.",
+    "{merchant} subscription got debited two times this month, ₹{amount} each, on {day}.",
+]
+text.eval = [
+    "There are two AutoPay debits of ₹{amount} for {merchant} on {day}. I only have one subscription.",
+    "I see a double charge from {merchant} AutoPay, ₹{amount} on {day} both times.",
+]

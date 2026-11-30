@@ -11,7 +11,7 @@ Deja runs the support, risk and case agents on one [Meko](https://mekodata.ai) m
 
 Built for **ContextCon: Remember Everything**, Theme 3 (fraud detection), borrowing from Theme 2 (support), Theme 7 (auditability) and Theme 8 (token efficiency).
 
-> **Status:** Phase 1 of 7. The event-stream generator is finished and tested. Support tickets, the Meko memory layer, the agents, the analyst console and the evaluation come next.
+> **Status:** Phase 2 of 7. The synthetic world (event stream and support tickets) is finished and tested. The Meko memory layer, the agents, the analyst console and the evaluation come next.
 
 ## Setup
 
@@ -28,43 +28,63 @@ make check
 
 ```bash
 uv run deja generate --seed 7
-uv run deja describe data/seed-7
+uv run deja describe data/dev-seed-7
 ```
 
-The same seed always produces the same dataset. Each dataset directory contains:
+The same seed always produces the same dataset. `--split eval` writes every message from a separate set of wordings, kept for final results, so the system is never scored on text it was built against.
+
+Each dataset directory contains:
 
 | File | Contents | Who may read it |
 |---|---|---|
-| `accounts.jsonl` | What the bank knows about each customer: home city, registered devices, saved payees, typical spend | Scorer, agents, evaluator |
-| `events.jsonl` | The event stream: logins, credential changes, new payees, transfers | Scorer, agents, evaluator |
-| `ground_truth/labels.jsonl` | Fraud label, scenario, campaign and kill-chain stage for every event | **Evaluator only** |
+| `accounts.jsonl` | What the bank knows about each customer: home city, registered number, devices, saved payees, typical spend | Agents, evaluator |
+| `events.jsonl` | The event stream: logins, failed logins, password resets, new payees, transfers | Agents, evaluator |
+| `tickets.jsonl` | Support tickets on chat and phone: the customer's message, contact details and any requested new number | Agents, evaluator |
+| `ground_truth/event_labels.jsonl` | Fraud label, scenario, campaign and attack stage for every event | **Evaluator only** |
+| `ground_truth/ticket_labels.jsonl` | The same for tickets, plus the correct fix, the story and the pre-drawn step-up result | **Evaluator only** |
 | `manifest.json` | Generator settings and record counts | Everyone |
 
 Labels sit in their own folder so the detection system can never read the answers.
 
 ## What the generator simulates
 
-With default settings: 200 accounts over 30 days, about 1,350–1,500 events.
+With default settings: 200 accounts over 30 days, about 1,450–1,570 events and 140–155 support tickets.
+
+**The attack path.** Every attack goes through the support desk:
+
+```
+probe (failed logins) → plant a story (some campaigns) → ask support to change the number
+  → log in from a new device → add a mule payee → ₹1 test transfer → cash-out
+```
 
 | Scenario | What happens | Why it is there |
 |---|---|---|
-| Baseline | Customers log in from their own devices, at home or on mobile data, and pay known payees. A few add new payees or reset passwords. | Normal traffic, including harmless noise |
-| Campaign | Five attack campaigns of 4–7 victims each. Each victim goes through the full kill chain: login from a new device, credential change, new payee, cash-out. Later victims reuse some of the campaign's device farm, IP range, mule accounts or takeover method, and vary the rest. | The case where shared memory should help |
-| Control | Two campaigns with the same kill chain, but every victim gets fresh infrastructure. | Memory should **not** help here. If it does, something is leaking. |
-| Look-alike | Harmless customers who look suspicious: travelling, a new phone, a new landlord paid a large rent, and a genuine customer on a mobile-carrier IP range that an attacker used earlier. | Measures false alarms, including stale memory |
+| Baseline | Customers log in from their own devices and pay known payees. Some mistype passwords, send ₹1 test transfers to new payees, raise help tickets (8 recurring issues) or change their number for ordinary reasons. | Normal traffic, including harmless noise that looks like attack signals |
+| Campaign | Five campaigns of 4–7 victims, each using one story: a relocation abroad, a family member who will call, a number being ported, a lost phone, a damaged SIM, or a stolen phone. Three of these are *planted*: the attacker mentions the story in a harmless ticket, then cites it days later on the other channel. Victims share the campaign's cover-story details (employer, country, helper's name, place) and reuse some of its devices, IP ranges, mule accounts and phone numbers. | The case where shared memory should help |
+| Control | Two campaigns with the same attack path, but each victim gets a different story, fresh details and fresh infrastructure. | Memory should **not** help here. If it does, something is leaking. |
+| Look-alike | Genuine customers who look like attacks: travelling, a lost phone followed by a new-device login, a new landlord paid a large rent, a customer on a mobile IP range an attacker used earlier, and a real relocation announced in advance. | Measures false alarms, including stale memory |
 
-Every identifier uses the same format whether it belongs to an attacker or a customer, so formats can't give attacks away.
+**Help issues.** Five of the eight recurring issues have a written runbook, which will go into the knowledge base. The other three can only be solved by remembering how an earlier ticket was resolved.
 
-**Known limitation:** 10–12% of events are fraud, far above real-world rates. This keeps the evaluation measurable on a small stream, and the write-up will say so.
+**Step-up checks are imperfect.** Each number-change request carries a pre-drawn result: attackers pass a step-up check 30% of the time (SIM swap, phished OTP), and genuine customers fail 15% of the time (a lost phone). Every system configuration therefore faces the same coin flips.
+
+Every identifier uses the same format whether it belongs to an attacker or a customer, and no message contains a word that reveals its label.
+
+**Known limitations**
+- 12–16% of events and about 45% of number-change requests are attacks, far above real-world rates. This keeps a small stream measurable. Results are reported per class (attacks stopped, genuine customers blocked), which does not depend on the mix.
+- Message wording comes from templates. A later phase rewords them with an LLM for more variety.
 
 ## Project layout
 
 ```
 src/deja/
-├── domain.py          Accounts, events, labels and their validation rules
+├── domain.py          Accounts, events, tickets, labels and their validation rules
 ├── ground_truth.py    Victim grouping for the evaluator
 ├── cli.py             The deja command
-├── generator/         Seeded synthetic data: population, baseline, campaigns, look-alikes
+├── support/           The bank's fix catalogue and runbooks
+├── generator/         Seeded synthetic world: population, baseline, help desk, campaigns,
+│   │                  look-alikes
+│   └── templates/     Message templates, with separate dev and eval wordings
 └── storage/           JSONL dataset files
 tests/                 Invariant tests run across several seeds
 ```

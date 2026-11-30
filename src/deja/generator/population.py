@@ -42,6 +42,7 @@ def _build_account(
         account_id=f"acc_{number:05d}",
         home_city=city,
         home_ip_prefix=rng.choice(network.broadband(city)).prefix,
+        registered_number=ids.phone_number(),
         known_devices=tuple(ids.device() for _ in range(device_count)),
         known_payees=tuple(ids.payee() for _ in range(rng.randint(*KNOWN_PAYEES))),
         typical_payment_inr=lognormal_amount(rng, MEDIAN_PAYMENT_INR, spread=0.7, step=10),
@@ -60,6 +61,9 @@ class AccountPool:
             raise ValueError(f"asked for {count} accounts, only {len(self._available)} remain")
         drawn, self._available = self._available[:count], self._available[count:]
         return tuple(drawn)
+
+    def remaining(self) -> tuple[Account, ...]:
+        return tuple(self._available)
 
     def draw_one(self, prefer_city: str | None = None) -> Account:
         if not self._available:

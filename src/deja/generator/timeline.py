@@ -10,6 +10,7 @@ HOUR_WEIGHTS: tuple[float, ...] = tuple(
     1.0 if hour in DAYTIME_HOURS else 0.08 for hour in range(24)
 )
 MAX_DRAWS = 1_000
+SESSION_MARGIN = timedelta(hours=1)
 
 
 def normalize(moment: datetime) -> datetime:
@@ -53,6 +54,9 @@ class Timeline:
             if low <= candidate < high:
                 return normalize(candidate)
         raise RuntimeError(f"no daytime moment found between {low} and {high}")
+
+    def session_start(self, rng: random.Random, earliest: datetime | None = None) -> datetime:
+        return self.daytime(rng, earliest=earliest, latest=self.end - SESSION_MARGIN)
 
     def _window(
         self,
