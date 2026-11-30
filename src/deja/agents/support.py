@@ -14,7 +14,7 @@ from deja.agents.evidence import with_evidence
 from deja.agents.prompts import system_prompt, user_prompt
 from deja.domain import Account, SupportRequest, Ticket
 from deja.llm.base import Completion, LanguageModel, Message
-from deja.memory.records import MemoryHit
+from deja.memory.records import MemoryHit, Pack
 from deja.memory.service import Memory
 from deja.support.knowledge import Knowledge
 
@@ -43,11 +43,14 @@ class LlmSupportAgent:
         model: LanguageModel,
         knowledge: Knowledge,
         memory: Memory | None,
+        *,
+        sees_patterns: bool = True,
     ) -> None:
         self._agent_id = agent_id
         self._model = model
         self._knowledge = knowledge
         self._memory = memory
+        self._sees_patterns = sees_patterns
 
     @property
     def agent_id(self) -> str:
@@ -58,6 +61,8 @@ class LlmSupportAgent:
         shows_trust = self._memory is not None and self._memory.layout.labels_trust
         if shows_trust:
             memories = with_evidence(ticket, account, memories)
+        if not self._sees_patterns:
+            memories = tuple(hit for hit in memories if hit.pack is not Pack.PATTERNS)
         runbooks = (
             [fix for fix, _ in self._knowledge.lookup(ticket.message)]
             if ticket.request is SupportRequest.HELP

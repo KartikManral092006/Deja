@@ -68,6 +68,7 @@ uv run deja compare --seed 7
 | B | LLM support agents without memory |
 | C | LLM agents sharing one memory. Conversations are stored the default way, so customer statements become unattributed memories |
 | D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed scam signatures), recall scoped by account, each confirmed signature shown with the exact numbers, devices, IP ranges or payees it shares with the request, and a code gate |
+| D-no-patterns | Ablation: D with confirmed scam signatures kept out of the prompt. Everything else, including the gate and the watchlist, stays the same, so the difference from D is what the shared signatures contribute |
 
 In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team.
 

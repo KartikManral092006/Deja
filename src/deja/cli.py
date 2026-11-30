@@ -65,7 +65,10 @@ def describe(
 
 @app.command()
 def run(
-    config: Annotated[ConfigName, typer.Option(help="Configuration to run: A, B, C or D.")],
+    config: Annotated[
+        ConfigName,
+        typer.Option(help="Configuration to run: A, B, C, D or the D-no-patterns ablation."),
+    ],
     *,
     seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
     split: Annotated[Split, typer.Option(help="Template set to generate.")] = Split.DEV,

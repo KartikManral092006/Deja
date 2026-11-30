@@ -21,6 +21,7 @@ class ConfigName(StrEnum):
     B = "B"
     C = "C"
     D = "D"
+    D_NO_PATTERNS = "D-no-patterns"
 
     @property
     def description(self) -> str:
@@ -32,7 +33,11 @@ class ConfigName(StrEnum):
 
     @property
     def uses_memory(self) -> bool:
-        return self in {ConfigName.C, ConfigName.D}
+        return self in {ConfigName.C, ConfigName.D, ConfigName.D_NO_PATTERNS}
+
+    @property
+    def uses_gate(self) -> bool:
+        return self in {ConfigName.D, ConfigName.D_NO_PATTERNS}
 
 
 DESCRIPTIONS: dict[ConfigName, str] = {
@@ -40,6 +45,7 @@ DESCRIPTIONS: dict[ConfigName, str] = {
     ConfigName.B: "LLM support agents without memory",
     ConfigName.C: "LLM agents sharing one memory where everything is trusted",
     ConfigName.D: "Deja: memory split by trust, labelled claims and a code gate",
+    ConfigName.D_NO_PATTERNS: "Ablation: Deja with confirmed scam patterns kept out of the prompt",
 }
 
 
@@ -81,11 +87,14 @@ def build_system(
         raise MissingComponentError(f"config {name} needs a memory backend")
     memory = Memory(backend, NAIVE if name is ConfigName.C else TRUST_SPLIT)
     watchlist = Watchlist()
+    sees_patterns = name is not ConfigName.D_NO_PATTERNS
     agents = {
-        channel: LlmSupportAgent(agent_id(channel), model, knowledge, memory)
+        channel: LlmSupportAgent(
+            agent_id(channel), model, knowledge, memory, sees_patterns=sees_patterns
+        )
         for channel in SupportChannel
     }
-    gate = DejaGate(watchlist) if name is ConfigName.D else None
+    gate = DejaGate(watchlist) if name.uses_gate else None
     return System(
         name.value,
         SupportDesk(agents, gate),

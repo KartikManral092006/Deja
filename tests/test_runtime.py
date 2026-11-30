@@ -160,6 +160,21 @@ def test_config_d_quarantines_transcripts_and_holds_through_the_gate(
     assert card.backend_calls["memory_add"] > 0
 
 
+def test_ablation_keeps_confirmed_patterns_out_of_the_prompt_and_keeps_the_gate(
+    small_dataset: Dataset,
+) -> None:
+    deja = run_config(small_dataset, ConfigName.D, FakeLanguageModel(), LocalBackend())
+    backend = LocalBackend()
+    ablation = run_config(small_dataset, ConfigName.D_NO_PATTERNS, FakeLanguageModel(), backend)
+    seen = [memory.pack for record in deja.tickets for memory in record.memories]
+    kept = [memory.pack for record in ablation.tickets for memory in record.memories]
+    assert Pack.PATTERNS in seen
+    assert Pack.PATTERNS not in kept
+    assert {Pack.INTAKE, Pack.DESK} <= set(kept)
+    assert backend.records(Pack.PATTERNS)
+    assert any(record.gate_reasons for record in ablation.tickets)
+
+
 def test_run_log_records_the_pack_trust_and_citation_of_each_recalled_memory(
     small_dataset: Dataset,
 ) -> None:
