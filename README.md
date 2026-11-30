@@ -99,6 +99,22 @@ Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) 
 - **Failures follow Meko's guidance.** A rate limit waits 60 seconds and tries again, up to three times. Other failures of a search, memory write or conversation message are retried once; conversation messages carry a dedup seed so a retry can't store a turn twice. A spent quota is never retried: the run stops with Meko's error.
 - **Separate logs.** Meko runs are logged under `runs/<model>-meko/`, apart from local runs.
 
+## Analyst console
+
+`deja console` turns saved runs into a static web page. Open `site/index.html` in any browser; there is no server and nothing to install.
+
+```bash
+uv run deja console --split eval --seed 101 --seed 102 --seed 103
+open site/index.html
+```
+
+- **Results:** the pooled scorecard, the four headline measures as charts, and what confirmed patterns add.
+- **Tickets:** every ticket, with each configuration's decision checked against ground truth. Open one to see the model's stated reason, the code gate's reasons, and every memory it recalled, with its datapack, its trust label and whether the model cited it.
+- **Attacks:** every victim, how each configuration's run ended for them (held at the desk, failed the step-up, taken over, or robbed), and their timeline from probe to cash-out.
+- **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them.
+
+A link can open one view directly: `site/index.html#tickets/103/tkt_0028` shows an attack that the code gate held while B and C lost ₹8,200. The command takes the same `--world`, `--backend` and `--provider` options as `compare`.
+
 ## What the generator simulates
 
 With default settings: 200 accounts over 30 days, about 1,450–1,570 events and 140–155 support tickets.
@@ -137,6 +153,7 @@ src/deja/
 ├── configs.py         Configurations A to D and the ablation
 ├── settings.py        Settings loaded from .env
 ├── agents/            Support, risk and gate logic, prompts, evidence filter, watchlist
+├── console/           The analyst console: run data export and the static web page
 ├── memory/            Memory layouts, the local stand-in, the Meko backend and per-run
 │                      Meko datapacks
 ├── runtime/           Run loop, environment, analyst, run logs and scorecards

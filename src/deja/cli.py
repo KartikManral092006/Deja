@@ -10,13 +10,22 @@ from rich.console import Console
 from rich.table import Table
 
 from deja.configs import ConfigName
+from deja.console.export import console_data
+from deja.console.site import write_site
 from deja.generator import Dataset, generate_dataset
 from deja.generator.config import Split, WorldSize
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
 from deja.meko.client import MekoError
-from deja.runtime.log import RunLog
 from deja.runtime.metrics import Scorecard, combine, score
-from deja.runtime.session import BackendName, estimated_tokens, execute, meko_usage, run_path
+from deja.runtime.session import (
+    BackendName,
+    RunSet,
+    estimated_tokens,
+    execute,
+    load_runs,
+    meko_usage,
+    run_path,
+)
 from deja.settings import MissingSettingError, Provider, Settings
 from deja.storage.jsonl import read_dataset, write_dataset
 
@@ -168,31 +177,63 @@ def compare(
     """Compare every configuration that has been run on one or more datasets."""
     seeds = sorted(set(seed or [0]))
     model = Settings().endpoint(provider).model
+    found = complete_runs(runs, split, seeds, model, backend=backend, world=world)
     datasets = {value: generate_dataset(world.config(value, split)) for value in seeds}
-    cards: list[Scorecard] = []
-    for config in ConfigName:
-        paths = {
-            value: run_path(runs, config, split, value, model, backend=backend, world=world)
-            for value in seeds
-        }
-        missing = [str(value) for value, path in paths.items() if not path.is_file()]
-        if len(missing) == len(seeds):
-            continue
-        if missing:
-            skipped = ", ".join(missing)
-            console.print(
-                f"[yellow]Leaving out {config.value}: no run for seed {skipped}.[/yellow]"
-            )
-            continue
-        scored = [
-            score(RunLog.model_validate_json(path.read_text()), datasets[value])
-            for value, path in paths.items()
+    render_scorecards(
+        [
+            combine([score(log, datasets[value]) for value, log in logs.items()])
+            for logs in found.logs.values()
         ]
-        cards.append(combine(scored))
-    if not cards:
+    )
+
+
+@app.command(name="console")
+def build_console(
+    *,
+    seed: Annotated[
+        list[int] | None, typer.Option(help="Dataset seed. Repeat it to include several seeds.")
+    ] = None,
+    split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
+    world: WorldOption = WorldSize.FULL,
+    runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
+    provider: Annotated[
+        Provider | None, typer.Option(help="Show runs made with this provider's model.")
+    ] = None,
+    backend: Annotated[
+        BackendName, typer.Option(help="Show C and D runs made on this memory backend.")
+    ] = BackendName.LOCAL,
+    out: Annotated[Path, typer.Option(help="Directory for the console's files.")] = Path("site"),
+) -> None:
+    """Build the analyst console: a static web page that opens in any browser."""
+    seeds = sorted(set(seed or [0]))
+    model = Settings().endpoint(provider).model
+    found = complete_runs(runs, split, seeds, model, backend=backend, world=world)
+    datasets = {value: generate_dataset(world.config(value, split)) for value in seeds}
+    data = console_data(found.logs, datasets, model=model, backend=backend.value, world=world)
+    write_site(data, out)
+    console.print(
+        f"Wrote the analyst console for {len(found.logs)} configurations on {split.value} "
+        f"{seed_label(seeds)} to [bold]{out / 'index.html'}[/bold]"
+    )
+
+
+def complete_runs(
+    runs: Path,
+    split: Split,
+    seeds: Sequence[int],
+    model: str,
+    *,
+    backend: BackendName,
+    world: WorldSize,
+) -> RunSet:
+    found = load_runs(runs, split, seeds, model, backend=backend, world=world)
+    for config, missing in found.incomplete.items():
+        skipped = ", ".join(str(value) for value in missing)
+        console.print(f"[yellow]Leaving out {config.value}: no run for seed {skipped}.[/yellow]")
+    if not found.logs:
         console.print(f"[red]No runs for {split.value} {seed_label(seeds)} in {runs}.[/red]")
         raise typer.Exit(code=1)
-    render_scorecards(cards)
+    return found
 
 
 def seed_label(seeds: Sequence[int]) -> str:

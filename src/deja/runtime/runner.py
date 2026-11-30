@@ -16,7 +16,14 @@ from deja.generator.dataset import Dataset
 from deja.memory.service import Memory
 from deja.runtime.analyst import Analyst, moment
 from deja.runtime.environment import POST_CHANGE_STAGES, ChangePath, Environment
-from deja.runtime.log import CaseRecord, EventRecord, RecalledMemory, RunLog, TicketRecord
+from deja.runtime.log import (
+    CaseRecord,
+    EventRecord,
+    RecalledMemory,
+    RunLog,
+    StoredMemory,
+    TicketRecord,
+)
 from deja.support.catalogue import FIXES_BY_ID
 
 REPORT_DELAY = timedelta(hours=6)
@@ -103,6 +110,7 @@ class Runner:
                 agent_id=handling.agent_id,
                 proposed_action=handling.proposal.decision.action.value,
                 final_action=decision.action.value,
+                reason=handling.proposal.decision.reason,
                 fix_id=decision.fix_id if isinstance(decision, HelpDecision) else None,
                 path=path,
                 parsed=handling.proposal.parsed,
@@ -184,9 +192,9 @@ class Runner:
 
     def _log(self) -> RunLog:
         config = self._dataset.config
-        backend_calls = (
-            dict(self._system.memory.backend.calls) if self._system.memory is not None else {}
-        )
+        memory = self._system.memory
+        backend_calls = dict(memory.backend.calls) if memory is not None else {}
+        stored = memory.stored if memory is not None else ()
         return RunLog(
             config=self._system.name,
             seed=config.seed,
@@ -197,6 +205,17 @@ class Runner:
             events=tuple(self._event_records),
             cases=tuple(self._case_records),
             backend_calls=backend_calls,
+            stored_memories=tuple(
+                StoredMemory(
+                    memory_id=memory_id,
+                    pack=record.pack,
+                    text=record.text,
+                    trust=record.trust,
+                    account_id=record.account_id,
+                    source=record.source,
+                )
+                for memory_id, record in stored
+            ),
         )
 
 
@@ -208,6 +227,7 @@ def recalled(proposal: Proposal) -> tuple[RecalledMemory, ...]:
             pack=hit.pack,
             trust=hit.trust,
             cited=any(hit.memory_id in citation for citation in citations),
+            text=hit.text,
         )
         for hit in proposal.memories
     )

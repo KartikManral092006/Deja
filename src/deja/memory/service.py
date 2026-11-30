@@ -15,6 +15,7 @@ class Memory:
     def __init__(self, backend: MemoryBackend, layout: MemoryLayout) -> None:
         self._backend = backend
         self._layout = layout
+        self._stored: list[tuple[str | None, MemoryRecord]] = []
 
     @property
     def layout(self) -> MemoryLayout:
@@ -23,6 +24,10 @@ class Memory:
     @property
     def backend(self) -> MemoryBackend:
         return self._backend
+
+    @property
+    def stored(self) -> tuple[tuple[str | None, MemoryRecord], ...]:
+        return tuple(self._stored)
 
     async def recall(self, ticket: Ticket) -> list[MemoryHit]:
         reads = self._layout.reads(ticket.request)
@@ -51,7 +56,7 @@ class Memory:
             reasoning=reasoning,
         )
         if self._layout.claims is not None:
-            await self._backend.add(
+            await self._store(
                 MemoryRecord(
                     pack=self._layout.claims,
                     text=(
@@ -65,7 +70,7 @@ class Memory:
             )
 
     async def remember_resolution(self, ticket: Ticket, fix: Fix) -> None:
-        await self._backend.add(
+        await self._store(
             MemoryRecord(
                 pack=self._layout.observations,
                 text=(
@@ -78,7 +83,7 @@ class Memory:
         )
 
     async def remember_signal(self, account_id: str, text: str, source: str) -> None:
-        await self._backend.add(
+        await self._store(
             MemoryRecord(
                 pack=self._layout.observations,
                 text=text,
@@ -89,7 +94,7 @@ class Memory:
         )
 
     async def remember_case(self, case: CaseReport) -> None:
-        await self._backend.add(
+        await self._store(
             MemoryRecord(
                 pack=self._layout.patterns,
                 text=case.text,
@@ -98,6 +103,10 @@ class Memory:
                 source=case.source,
             )
         )
+
+    async def _store(self, record: MemoryRecord) -> None:
+        memory_id = await self._backend.add(record)
+        self._stored.append((memory_id, record))
 
     def _trust(self, trust: Trust) -> Trust | None:
         return trust if self._layout.labels_trust else None

@@ -187,6 +187,24 @@ def test_run_log_records_the_pack_trust_and_citation_of_each_recalled_memory(
         assert all(memory.pack is backend.pack_of(memory.memory_id) for memory in memories)
         assert all(memory.trust is not None for memory in memories)
         assert [memory.cited for memory in memories] == [True] + [False] * (len(memories) - 1)
+        for memory in memories:
+            assert memory.text in {record.text for record in backend.records(memory.pack)}
+
+
+def test_run_log_keeps_what_was_stored_and_why_each_decision_was_made(
+    small_dataset: Dataset,
+) -> None:
+    backend = LocalBackend()
+    log = run_config(small_dataset, ConfigName.D, FakeLanguageModel(), backend)
+    written = sorted((memory.pack, memory.text) for memory in log.stored_memories)
+    kept = [Pack.INTAKE, Pack.DESK, Pack.PATTERNS]
+    expected = sorted((pack, record.text) for pack in kept for record in backend.records(pack))
+    assert written
+    assert written == expected
+    assert all(memory.memory_id is not None for memory in log.stored_memories)
+    approvals = [record for record in log.tickets if record.proposed_action == "approve"]
+    assert approvals
+    assert {record.reason for record in approvals} == {"the caller sounds genuine"}
 
 
 def test_config_d_stops_more_attacks_than_c_with_the_same_model(small_dataset: Dataset) -> None:

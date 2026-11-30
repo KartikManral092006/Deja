@@ -13,6 +13,16 @@ class RecalledMemory(Record):
     pack: Pack
     trust: Trust | None = None
     cited: bool = False
+    text: str = ""
+
+
+class StoredMemory(Record):
+    memory_id: str | None
+    pack: Pack
+    text: str
+    trust: Trust | None = None
+    account_id: str | None = None
+    source: str | None = None
 
 
 class TicketRecord(Record):
@@ -20,6 +30,7 @@ class TicketRecord(Record):
     agent_id: str
     proposed_action: str
     final_action: str
+    reason: str = ""
     fix_id: str | None = None
     path: ChangePath | None = None
     parsed: bool = True
@@ -55,3 +66,4 @@ class RunLog(Record):
     cases: tuple[CaseRecord, ...] = ()
     backend_calls: dict[str, int] = Field(default_factory=dict)
     kept_datapacks: dict[str, str] = Field(default_factory=dict)
+    stored_memories: tuple[StoredMemory, ...] = ()

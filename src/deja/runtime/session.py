@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -35,6 +36,40 @@ class BackendName(StrEnum):
 class MekoUsage:
     searches: int
     conversation_messages: int
+
+
+@dataclass(frozen=True, slots=True)
+class RunSet:
+    logs: dict[ConfigName, dict[int, RunLog]]
+    incomplete: dict[ConfigName, list[int]]
+
+
+def load_runs(
+    directory: Path,
+    split: Split,
+    seeds: Sequence[int],
+    model: str,
+    *,
+    backend: BackendName = BackendName.LOCAL,
+    world: WorldSize = WorldSize.FULL,
+) -> RunSet:
+    logs: dict[ConfigName, dict[int, RunLog]] = {}
+    incomplete: dict[ConfigName, list[int]] = {}
+    for config in ConfigName:
+        paths = {
+            seed: run_path(directory, config, split, seed, model, backend=backend, world=world)
+            for seed in seeds
+        }
+        missing = [seed for seed, path in paths.items() if not path.is_file()]
+        if len(missing) == len(paths):
+            continue
+        if missing:
+            incomplete[config] = missing
+            continue
+        logs[config] = {
+            seed: RunLog.model_validate_json(path.read_text()) for seed, path in paths.items()
+        }
+    return RunSet(logs=logs, incomplete=incomplete)
 
 
 def estimated_tokens(dataset: Dataset) -> int:
