@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import json
+from contextlib import AsyncExitStack
+from types import TracebackType
+from typing import Self
+
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from mcp_types import CallToolResult, TextContent
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+
+
+class MekoError(RuntimeError):
+    pass
+
+
+class MekoRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class Conversation(MekoRecord):
+    id: str
+    agent_id: str | None = None
+
+
+class DatapackSummary(MekoRecord):
+    datapack_id: str
+    datapack_name: str
+
+
+DATAPACK_LIST = TypeAdapter(list[DatapackSummary])
+REQUEST_TIMEOUT = httpx2.Timeout(30.0, read=300.0)
+
+
+class MekoClient:
+    def __init__(self, url: str, api_key: str) -> None:
+        self._url = url
+        self._api_key = api_key
+        self._stack = AsyncExitStack()
+        self._session: ClientSession | None = None
+
+    async def __aenter__(self) -> Self:
+        http_client = await self._stack.enter_async_context(
+            httpx2.AsyncClient(
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                timeout=REQUEST_TIMEOUT,
+            )
+        )
+        read, write = await self._stack.enter_async_context(
+            streamable_http_client(self._url, http_client=http_client)
+        )
+        self._session = await self._stack.enter_async_context(ClientSession(read, write))
+        await self._session.initialize()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self._session = None
+        await self._stack.aclose()
+
+    async def tool_names(self) -> list[str]:
+        listing = await self._require_session().list_tools()
+        return [tool.name for tool in listing.tools]
+
+    async def call(self, tool: str, **arguments: JsonValue) -> JsonValue:
+        result = await self._require_session().call_tool(tool, dict(arguments))
+        if not isinstance(result, CallToolResult):
+            raise MekoError(f"{tool} returned an unexpected result type")
+        text = "".join(block.text for block in result.content if isinstance(block, TextContent))
+        if result.is_error:
+            raise MekoError(f"{tool} failed: {text}")
+        payload = decode_payload(text)
+        if isinstance(payload, dict) and "error" in payload:
+            raise MekoError(f"{tool} returned {payload['error']}: {payload.get('detail', '')}")
+        return payload
+
+    async def create_conversation(
+        self,
+        agent_id: str,
+        title: str,
+        datapack_id: str | None = None,
+    ) -> Conversation:
+        payload = await self.call(
+            "conversation_create", agent_id=agent_id, title=title, datapack_id=datapack_id
+        )
+        return Conversation.model_validate(payload)
+
+    async def list_datapacks(self, conversation_id: str) -> list[DatapackSummary]:
+        payload = await self.call("datapack_list", conversation_id=conversation_id)
+        return DATAPACK_LIST.validate_python(payload)
+
+    def _require_session(self) -> ClientSession:
+        if self._session is None:
+            raise MekoError("MekoClient is not connected; use it with 'async with'")
+        return self._session
+
+
+def decode_payload(text: str) -> JsonValue:
+    payload: JsonValue = json.loads(text)
+    while isinstance(payload, dict) and set(payload) == {"result"}:
+        inner = payload["result"]
+        if not isinstance(inner, str):
+            break
+        payload = json.loads(inner)
+    return payload
