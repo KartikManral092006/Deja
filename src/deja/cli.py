@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
 
@@ -13,7 +14,7 @@ from deja.generator import GeneratorConfig, generate_dataset
 from deja.generator.config import Split
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
 from deja.runtime.log import RunLog
-from deja.runtime.metrics import Scorecard, score
+from deja.runtime.metrics import Scorecard, combine, score
 from deja.runtime.session import estimated_tokens, execute, run_path
 from deja.settings import Provider, Settings
 from deja.storage.jsonl import read_dataset, write_dataset
@@ -98,34 +99,65 @@ def run(
 
 @app.command()
 def compare(
-    seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
+    seed: Annotated[
+        list[int] | None, typer.Option(help="Dataset seed. Repeat it to pool several seeds.")
+    ] = None,
     split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
     runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
     provider: Annotated[
         Provider | None, typer.Option(help="Compare runs made with this provider's model.")
     ] = None,
 ) -> None:
-    """Compare every configuration that has been run on one dataset."""
-    dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    """Compare every configuration that has been run on one or more datasets."""
+    seeds = sorted(set(seed or [0]))
     model = Settings().endpoint(provider).model
-    cards = [
-        score(RunLog.model_validate_json(path.read_text()), dataset)
-        for config in ConfigName
-        if (path := run_path(runs, config, split, seed, model)).is_file()
-    ]
+    datasets = {
+        value: generate_dataset(GeneratorConfig(seed=value, split=split)) for value in seeds
+    }
+    cards: list[Scorecard] = []
+    for config in ConfigName:
+        paths = {value: run_path(runs, config, split, value, model) for value in seeds}
+        missing = [str(value) for value, path in paths.items() if not path.is_file()]
+        if len(missing) == len(seeds):
+            continue
+        if missing:
+            skipped = ", ".join(missing)
+            console.print(
+                f"[yellow]Leaving out {config.value}: no run for seed {skipped}.[/yellow]"
+            )
+            continue
+        scored = [
+            score(RunLog.model_validate_json(path.read_text()), datasets[value])
+            for value, path in paths.items()
+        ]
+        cards.append(combine(scored))
     if not cards:
-        console.print(f"[red]No runs for {split.value} seed {seed} in {runs}.[/red]")
+        console.print(f"[red]No runs for {split.value} {seed_label(seeds)} in {runs}.[/red]")
         raise typer.Exit(code=1)
     render_scorecards(cards)
 
 
+def seed_label(seeds: Sequence[int]) -> str:
+    if len(seeds) == 1:
+        return f"seed {seeds[0]}"
+    return f"seeds {', '.join(str(seed) for seed in seeds)}"
+
+
 def render_scorecards(cards: list[Scorecard]) -> None:
-    table = Table(title=f"Scorecard: {cards[0].split} split, seed {cards[0].seed}")
+    table = Table(title=f"Scorecard: {cards[0].split} split, {seed_label(cards[0].seeds)}")
     table.add_column("Measure")
     for card in cards:
         table.add_column(card.config, justify="right")
     rows: list[tuple[str, list[str]]] = [
         ("Attack number-change requests", [str(card.attack_requests) for card in cards]),
+        (
+            "Attackers held at the desk",
+            [f"{card.attack_holds}/{card.attack_requests}" for card in cards],
+        ),
+        (
+            "Expected takeovers at the step-up pass rate",
+            [f"{card.expected_takeovers:.1f}" for card in cards],
+        ),
         (
             "Model proposed approving an attack",
             [str(card.approve_proposals_on_attacks) for card in cards],

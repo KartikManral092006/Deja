@@ -73,6 +73,14 @@ In B, C and D the model can never approve a number change directly: an approval 
 
 Configurations B to D use the local model unless you pass `--provider groq`. Because Groq has a quota, it also needs `--yes`. Answers are cached per model in `.cache/llm`, so a rerun costs nothing.
 
+To pool several seeds, repeat `--seed`, for example on the evaluation seeds:
+
+```bash
+uv run deja compare --split eval --seed 101 --seed 102 --seed 103
+```
+
+A configuration is left out unless it has a run for every seed. Takeovers depend on which attackers happen to pass a step-up check, so the scorecard also reports two measures that don't: attackers held at the desk, and expected takeovers at the step-up pass rate.
+
 ## What the generator simulates
 
 With default settings: 200 accounts over 30 days, about 1,450–1,570 events and 140–155 support tickets.

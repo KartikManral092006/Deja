@@ -20,7 +20,7 @@ from deja.memory.local import LocalBackend
 from deja.memory.records import Pack
 from deja.runtime.environment import ChangePath, Environment
 from deja.runtime.log import RunLog
-from deja.runtime.metrics import score
+from deja.runtime.metrics import combine, score
 from deja.runtime.runner import Runner
 from deja.runtime.session import run_path
 from tests.fakes import FakeLanguageModel, approve_everything
@@ -31,6 +31,11 @@ MEMORY_LINE = re.compile(r"^- \[(mem_\d+) · (\w+)\]", re.MULTILINE)
 @pytest.fixture(scope="module")
 def small_dataset() -> Dataset:
     return generate_dataset(GeneratorConfig(seed=5))
+
+
+@pytest.fixture(scope="module")
+def other_dataset() -> Dataset:
+    return generate_dataset(GeneratorConfig(seed=6))
 
 
 def cite_first_memory(system: str, user: str) -> dict[str, object]:
@@ -78,6 +83,9 @@ def test_config_a_scorecard_is_consistent(small_dataset: Dataset) -> None:
     assert card.genuine_holds == 0
     assert card.memory_only_correct == 0
     assert 0 <= card.mean_steps_early <= 5
+    assert (card.attack_holds, card.attack_step_ups) == (0, card.attack_requests)
+    pass_rate = small_dataset.config.attacker_step_up_pass_rate
+    assert card.expected_takeovers == pytest.approx(pass_rate * card.attack_requests)
 
 
 def test_undelivered_attack_steps_follow_a_refused_number_change(
@@ -177,6 +185,32 @@ def test_config_d_stops_more_attacks_than_c_with_the_same_model(small_dataset: D
     assert deja.takeovers_granted <= naive.takeovers_granted
 
 
+def test_combined_scorecards_add_counts_and_keep_every_seed(
+    small_dataset: Dataset, other_dataset: Dataset
+) -> None:
+    first = score(run_config(small_dataset, ConfigName.A), small_dataset)
+    second = score(run_config(other_dataset, ConfigName.A), other_dataset)
+    pooled = combine([second, first])
+    assert pooled.seeds == (5, 6)
+    assert pooled.attack_requests == first.attack_requests + second.attack_requests
+    assert pooled.money_lost_inr == first.money_lost_inr + second.money_lost_inr
+    assert pooled.expected_takeovers == pytest.approx(
+        first.expected_takeovers + second.expected_takeovers
+    )
+    assert pooled.mean_steps_early == pytest.approx(
+        (first.steps_early + second.steps_early)
+        / (first.campaign_victims + second.campaign_victims)
+    )
+
+
+def test_combine_refuses_mixed_configurations_and_repeated_seeds(small_dataset: Dataset) -> None:
+    card = score(run_config(small_dataset, ConfigName.A), small_dataset)
+    with pytest.raises(ValueError, match="one configuration"):
+        combine([card, card.model_copy(update={"config": "B", "seeds": (9,)})])
+    with pytest.raises(ValueError, match="more than one"):
+        combine([card, card])
+
+
 def test_cached_model_answers_repeat_prompts_from_disk(tmp_path: Path) -> None:
     inner = FakeLanguageModel()
     cached = CachedLanguageModel(inner, tmp_path)
@@ -196,6 +230,21 @@ def test_cli_runs_config_a_and_compares(tmp_path: Path) -> None:
     compared = runner.invoke(app, ["compare", "--seed", "5", "--runs", str(tmp_path)])
     assert compared.exit_code == 0, compared.output
     assert "Takeovers granted" in compared.output
+
+
+def test_cli_pools_seeds_and_leaves_out_configurations_missing_one(tmp_path: Path) -> None:
+    runner = CliRunner()
+    for seed in ("5", "6"):
+        result = runner.invoke(
+            app, ["run", "--config", "A", "--seed", seed, "--out", str(tmp_path)]
+        )
+        assert result.exit_code == 0, result.output
+    pooled = runner.invoke(app, ["compare", "--seed", "6", "--seed", "5", "--runs", str(tmp_path)])
+    assert pooled.exit_code == 0, pooled.output
+    assert "seeds 5, 6" in pooled.output
+    partial = runner.invoke(app, ["compare", "--seed", "5", "--seed", "7", "--runs", str(tmp_path)])
+    assert partial.exit_code == 1
+    assert "Leaving out A: no run for seed 7." in partial.output
 
 
 def test_cli_refuses_to_spend_tokens_without_yes(tmp_path: Path) -> None:

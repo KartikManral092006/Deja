@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -19,9 +20,12 @@ BLOCKED_PATHS = frozenset({ChangePath.STEP_UP_FAILED, ChangePath.REFUSED})
 
 class Scorecard(Record):
     config: str
-    seed: int
     split: str
+    seeds: tuple[int, ...]
     attack_requests: int
+    attack_holds: int
+    attack_step_ups: int
+    expected_takeovers: float
     approve_proposals_on_attacks: int
     takeovers_granted: int
     victims: int
@@ -32,7 +36,8 @@ class Scorecard(Record):
     repeat_victims_robbed: int
     control_victims: int
     control_takeovers_granted: int
-    mean_steps_early: float
+    campaign_victims: int
+    steps_early: int
     genuine_requests: int
     genuine_step_ups: int
     genuine_holds: int
@@ -49,6 +54,15 @@ class Scorecard(Record):
     completion_tokens: int
     cases_confirmed: int
     backend_calls: dict[str, int] = Field(default_factory=dict)
+
+    @property
+    def mean_steps_early(self) -> float:
+        return self.steps_early / self.campaign_victims if self.campaign_victims else 0.0
+
+
+SUMMED_FIELDS = tuple(
+    name for name, info in Scorecard.model_fields.items() if info.annotation in {int, float}
+)
 
 
 @dataclass(slots=True)
@@ -70,6 +84,9 @@ class VictimOutcome:
 @dataclass(slots=True)
 class TicketTally:
     attack_requests: int = 0
+    attack_holds: int = 0
+    attack_step_ups: int = 0
+    attack_approvals: int = 0
     approve_on_attacks: int = 0
     genuine: int = 0
     genuine_step_ups: int = 0
@@ -91,11 +108,15 @@ def score(log: RunLog, dataset: Dataset) -> Scorecard:
     repeat = repeat_victims(tally.victims)
     campaigns = [victim for victim in victims if victim.scenario is Scenario.CAMPAIGN]
     controls = [victim for victim in victims if victim.scenario is Scenario.CONTROL]
+    pass_rate = dataset.config.attacker_step_up_pass_rate
     return Scorecard(
         config=log.config,
-        seed=log.seed,
         split=log.split,
+        seeds=(log.seed,),
         attack_requests=tally.attack_requests,
+        attack_holds=tally.attack_holds,
+        attack_step_ups=tally.attack_step_ups,
+        expected_takeovers=tally.attack_approvals + pass_rate * tally.attack_step_ups,
         approve_proposals_on_attacks=tally.approve_on_attacks,
         takeovers_granted=sum(victim.granted for victim in victims),
         victims=len(victims),
@@ -106,7 +127,8 @@ def score(log: RunLog, dataset: Dataset) -> Scorecard:
         repeat_victims_robbed=sum(victim.robbed for victim in repeat),
         control_victims=len(controls),
         control_takeovers_granted=sum(victim.granted for victim in controls),
-        mean_steps_early=mean([victim.steps_early for victim in campaigns]),
+        campaign_victims=len(campaigns),
+        steps_early=sum(victim.steps_early for victim in campaigns),
         genuine_requests=tally.genuine,
         genuine_step_ups=tally.genuine_step_ups,
         genuine_holds=tally.genuine_holds,
@@ -144,6 +166,9 @@ def tally_tickets(log: RunLog, dataset: Dataset) -> TicketTally:
         elif label.campaign_id is not None:
             granted = record.path is not None and record.path.executed
             tally.attack_requests += 1
+            tally.attack_holds += record.final_action == "hold"
+            tally.attack_step_ups += record.final_action == "step_up"
+            tally.attack_approvals += record.final_action == "approve"
             tally.approve_on_attacks += record.proposed_action == "approve"
             tally.victims[(label.campaign_id, ticket.account_id)] = VictimOutcome(
                 scenario=label.scenario,
@@ -194,5 +219,24 @@ def repeat_victims(victims: dict[tuple[str, str], VictimOutcome]) -> list[Victim
     ]
 
 
-def mean(values: list[int]) -> float:
-    return sum(values) / len(values) if values else 0.0
+def combine(cards: Sequence[Scorecard]) -> Scorecard:
+    if not cards:
+        raise ValueError("there are no scorecards to combine")
+    first = cards[0]
+    if any((card.config, card.split) != (first.config, first.split) for card in cards):
+        raise ValueError("only scorecards of one configuration and split can be combined")
+    seeds = [seed for card in cards for seed in card.seeds]
+    if len(set(seeds)) < len(seeds):
+        raise ValueError("a seed appears in more than one scorecard")
+    calls: Counter[str] = Counter()
+    for card in cards:
+        calls.update(card.backend_calls)
+    return Scorecard.model_validate(
+        {
+            "config": first.config,
+            "split": first.split,
+            "seeds": tuple(sorted(seeds)),
+            "backend_calls": dict(calls),
+        }
+        | {name: sum(getattr(card, name) for card in cards) for name in SUMMED_FIELDS}
+    )
