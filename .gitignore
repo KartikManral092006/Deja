@@ -13,6 +13,8 @@ dist/
 !.env.example
 
 data/
+runs/
+.cache/
 
 PLAN.md
 notes/

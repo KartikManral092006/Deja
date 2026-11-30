@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from deja.llm.groq import DEFAULT_RETRY_SECONDS, Completion, retry_delay
+from deja.llm.base import Completion
+from deja.llm.groq import DEFAULT_RETRY_SECONDS, retry_delay
 
 
 def test_retry_delay_reads_seconds_from_the_header() -> None:

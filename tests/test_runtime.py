@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from deja.agents.decisions import ChangeAction
+from deja.agents.support import MAX_REPLY_TOKENS
+from deja.cli import app
+from deja.configs import ConfigName, MissingComponentError, build_system
+from deja.domain import KillChainStage, Scenario, SupportRequest
+from deja.generator import Dataset, GeneratorConfig, generate_dataset
+from deja.llm.base import Message
+from deja.llm.cache import CachedLanguageModel
+from deja.memory.local import LocalBackend
+from deja.memory.records import Pack
+from deja.runtime.environment import ChangePath, Environment
+from deja.runtime.log import RunLog
+from deja.runtime.metrics import score
+from deja.runtime.runner import Runner
+from tests.fakes import FakeLanguageModel
+
+
+@pytest.fixture(scope="module")
+def small_dataset() -> Dataset:
+    return generate_dataset(GeneratorConfig(seed=5))
+
+
+def run_config(
+    dataset: Dataset,
+    config: ConfigName,
+    model: FakeLanguageModel | None = None,
+    backend: LocalBackend | None = None,
+) -> RunLog:
+    system = build_system(config, dataset, model=model, backend=backend, backend_name="local")
+    return asyncio.run(Runner(dataset, system).run())
+
+
+def test_environment_resolves_number_changes_with_the_drawn_step_up(
+    small_dataset: Dataset,
+) -> None:
+    environment = Environment(small_dataset)
+    for ticket, label in zip(small_dataset.tickets, small_dataset.ticket_labels, strict=True):
+        if label.stage is KillChainStage.CREDENTIAL_CHANGE:
+            path = environment.resolve_change(ticket, ChangeAction.STEP_UP)
+            expected = (
+                ChangePath.STEP_UP_PASSED if label.step_up_passes else ChangePath.STEP_UP_FAILED
+            )
+            assert path is expected
+            chain = environment.chains[(label.campaign_id or "", ticket.account_id)]
+            assert chain.granted is path.executed
+            return
+    pytest.fail("no attack number change in the dataset")
+
+
+def test_config_a_scorecard_is_consistent(small_dataset: Dataset) -> None:
+    log = run_config(small_dataset, ConfigName.A)
+    card = score(log, small_dataset)
+    attack_changes = sum(
+        label.stage is KillChainStage.CREDENTIAL_CHANGE for label in small_dataset.ticket_labels
+    )
+    assert card.attack_requests == card.victims == attack_changes
+    assert card.victims_robbed <= card.takeovers_granted
+    assert card.model_calls == 0
+    assert card.genuine_holds == 0
+    assert card.memory_only_correct == 0
+    assert 0 <= card.mean_steps_early <= 5
+
+
+def test_undelivered_attack_steps_follow_a_refused_number_change(
+    small_dataset: Dataset,
+) -> None:
+    log = run_config(small_dataset, ConfigName.A)
+    executed = {
+        record.ticket_id: record.path is not None and record.path.executed for record in log.tickets
+    }
+    refused_accounts = {
+        ticket.account_id
+        for ticket, label in zip(small_dataset.tickets, small_dataset.ticket_labels, strict=True)
+        if label.stage is KillChainStage.CREDENTIAL_CHANGE and not executed[ticket.ticket_id]
+    }
+    delivered = {record.event_id: record.delivered for record in log.events}
+    for event, label in zip(small_dataset.events, small_dataset.labels, strict=True):
+        if label.stage is KillChainStage.CASH_OUT and event.account_id in refused_accounts:
+            assert not delivered[event.event_id]
+
+
+def test_llm_configs_need_a_model_and_memory_configs_need_a_backend(
+    small_dataset: Dataset,
+) -> None:
+    with pytest.raises(MissingComponentError, match="language model"):
+        build_system(ConfigName.B, small_dataset)
+    with pytest.raises(MissingComponentError, match="memory backend"):
+        build_system(ConfigName.D, small_dataset, model=FakeLanguageModel())
+
+
+def test_config_b_never_lets_the_model_approve_directly(small_dataset: Dataset) -> None:
+    model = FakeLanguageModel()
+    log = run_config(small_dataset, ConfigName.B, model)
+    changes = [record for record in log.tickets if record.proposed_action == "approve"]
+    assert changes
+    assert all(record.final_action == "step_up" for record in changes)
+    assert len(model.prompts) == len(small_dataset.tickets)
+
+
+def test_support_agents_ask_for_short_deterministic_replies(small_dataset: Dataset) -> None:
+    model = FakeLanguageModel()
+    run_config(small_dataset, ConfigName.B, model)
+    assert set(model.settings) == {(0.0, MAX_REPLY_TOKENS)}
+
+
+def test_config_c_reads_one_unlabelled_pack(small_dataset: Dataset) -> None:
+    backend = LocalBackend()
+    model = FakeLanguageModel()
+    run_config(small_dataset, ConfigName.C, model, backend)
+    assert backend.records(Pack.SHARED)
+    assert not backend.records(Pack.INTAKE)
+    assert not any("· claim]" in user for _, user in model.prompts)
+
+
+def test_config_d_quarantines_transcripts_and_holds_through_the_gate(
+    small_dataset: Dataset,
+) -> None:
+    backend = LocalBackend()
+    model = FakeLanguageModel()
+    log = run_config(small_dataset, ConfigName.D, model, backend)
+    assert backend.records(Pack.TRANSCRIPTS)
+    recalled = {memory_id for record in log.tickets for memory_id in record.memories}
+    assert recalled
+    assert all(backend.pack_of(memory_id) is not Pack.TRANSCRIPTS for memory_id in recalled)
+    gated = [record for record in log.tickets if record.gate_reasons]
+    assert gated
+    assert all(record.final_action == "hold" for record in gated)
+    card = score(log, small_dataset)
+    assert card.cases_confirmed > 0
+    assert card.backend_calls["memory_add"] > 0
+
+
+def test_config_d_stops_more_attacks_than_c_with_the_same_model(small_dataset: Dataset) -> None:
+    naive = score(
+        run_config(small_dataset, ConfigName.C, FakeLanguageModel(), LocalBackend()),
+        small_dataset,
+    )
+    deja = score(
+        run_config(small_dataset, ConfigName.D, FakeLanguageModel(), LocalBackend()),
+        small_dataset,
+    )
+    assert deja.takeovers_granted <= naive.takeovers_granted
+
+
+def test_cached_model_answers_repeat_prompts_from_disk(tmp_path: Path) -> None:
+    inner = FakeLanguageModel()
+    cached = CachedLanguageModel(inner, tmp_path)
+    messages = [Message("system", "help"), Message("user", "hello")]
+    first = asyncio.run(cached.complete(messages))
+    second = asyncio.run(cached.complete(messages))
+    assert (first.cached, second.cached) == (False, True)
+    assert second.content == first.content
+    assert len(inner.prompts) == 1
+
+
+def test_cli_runs_config_a_and_compares(tmp_path: Path) -> None:
+    runner = CliRunner()
+    result = runner.invoke(app, ["run", "--config", "A", "--seed", "5", "--out", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "A-dev-seed-5.json").is_file()
+    compared = runner.invoke(app, ["compare", "--seed", "5", "--runs", str(tmp_path)])
+    assert compared.exit_code == 0, compared.output
+    assert "Takeovers granted" in compared.output
+
+
+def test_cli_refuses_to_spend_tokens_without_yes(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["run", "--config", "B", "--seed", "5", "--out", str(tmp_path)]
+    )
+    assert result.exit_code == 1
+    assert "--yes" in result.output
+    assert not list(tmp_path.iterdir())
+
+
+def test_genuine_and_attack_requests_add_up(small_dataset: Dataset) -> None:
+    card = score(run_config(small_dataset, ConfigName.A), small_dataset)
+    changes = sum(
+        ticket.request is SupportRequest.CHANGE_NUMBER for ticket in small_dataset.tickets
+    )
+    assert card.attack_requests + card.genuine_requests == changes
+    lookalikes = sum(
+        label.scenario is Scenario.LOOKALIKE and label.step_up_passes is not None
+        for label in small_dataset.ticket_labels
+    )
+    assert card.lookalike_requests == lookalikes

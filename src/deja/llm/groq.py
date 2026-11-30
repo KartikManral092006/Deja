@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
 from types import TracebackType
-from typing import Literal, Self
+from typing import Self
 
 import httpx2
 
+from deja.llm.base import Completion, LlmError, Message
+
 MAX_ATTEMPTS = 5
 DEFAULT_RETRY_SECONDS = 5.0
+MAX_RETRY_SECONDS = 90.0
 RATE_LIMIT_HEADERS = (
     "x-ratelimit-limit-requests",
     "x-ratelimit-limit-tokens",
@@ -17,57 +20,37 @@ RATE_LIMIT_HEADERS = (
     "x-ratelimit-remaining-tokens",
 )
 
-Role = Literal["system", "user", "assistant"]
-
-
-class LlmError(RuntimeError):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class Message:
-    role: Role
-    content: str
-
-
-@dataclass(frozen=True, slots=True)
-class Completion:
-    content: str
-    prompt_tokens: int
-    completion_tokens: int
-    seconds: float
-    rate_limits: dict[str, str]
-
-    @property
-    def total_tokens(self) -> int:
-        return self.prompt_tokens + self.completion_tokens
-
 
 class GroqClient:
     def __init__(self, base_url: str, api_key: str, model: str, timeout: float = 60.0) -> None:
-        self.model = model
-        self._http = httpx2.Client(
+        self._model = model
+        self._http = httpx2.AsyncClient(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=timeout,
         )
 
-    def __enter__(self) -> Self:
+    @property
+    def model(self) -> str:
+        return self._model
+
+    async def __aenter__(self) -> Self:
         return self
 
-    def __exit__(
+    async def __aexit__(
         self,
         exc_type: type[BaseException] | None,
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self._http.close()
+        await self._http.aclose()
 
-    def available_models(self) -> list[str]:
-        listing = self._http.get("/models").raise_for_status().json()
+    async def available_models(self) -> list[str]:
+        response = await self._http.get("/models")
+        listing = response.raise_for_status().json()
         return sorted(model["id"] for model in listing["data"])
 
-    def complete(
+    async def complete(
         self,
         messages: Sequence[Message],
         *,
@@ -75,7 +58,7 @@ class GroqClient:
         max_tokens: int = 600,
     ) -> Completion:
         payload = {
-            "model": self.model,
+            "model": self._model,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "messages": [
@@ -84,9 +67,15 @@ class GroqClient:
         }
         for _ in range(MAX_ATTEMPTS):
             started = time.perf_counter()
-            response = self._http.post("/chat/completions", json=payload)
+            response = await self._http.post("/chat/completions", json=payload)
             if response.status_code == httpx2.codes.TOO_MANY_REQUESTS:
-                time.sleep(retry_delay(response.headers.get("retry-after")))
+                delay = retry_delay(response.headers.get("retry-after"))
+                if delay > MAX_RETRY_SECONDS:
+                    raise LlmError(
+                        f"Groq asked to wait {delay:.0f} seconds, which usually means a daily "
+                        "limit was reached; cached answers let a rerun resume"
+                    )
+                await asyncio.sleep(delay)
                 continue
             response.raise_for_status()
             body = response.json()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import re
 import sys
@@ -21,7 +22,8 @@ from deja.generator.paraphrase import (
     rejection,
 )
 from deja.generator.scripts import PARAPHRASE_FILE
-from deja.llm.groq import GroqClient, Message
+from deja.llm.base import Message
+from deja.llm.groq import GroqClient
 from deja.settings import Settings
 
 console = Console()
@@ -29,11 +31,11 @@ OUTPUT = Path(__file__).resolve().parents[1] / "src/deja/generator/templates" / 
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def paraphrase(client: GroqClient, groups: list[Group]) -> Outcome:
+async def paraphrase(client: GroqClient, groups: list[Group]) -> Outcome:
     outcome = Outcome()
     seen = existing_texts()
     for group in groups:
-        completion = client.complete(
+        completion = await client.complete(
             [Message("system", SYSTEM_PROMPT), Message("user", prompt_for(group))],
             temperature=0.8,
             max_tokens=900,
@@ -72,16 +74,20 @@ def main() -> int:
         console.print(f"[red]{OUTPUT} exists.[/red] Pass --overwrite to replace it.")
         return 1
 
+    return asyncio.run(reword())
+
+
+async def reword() -> int:
     settings = Settings()
     groups = collect_groups()
-    with GroqClient(
+    async with GroqClient(
         settings.groq_base_url, settings.secret("groq_api_key"), settings.groq_model
     ) as client:
-        if client.model not in client.available_models():
+        if client.model not in await client.available_models():
             console.print(f"[red]{client.model} is not offered by Groq.[/red]")
             return 1
         console.print(f"Rewording {len(groups)} template groups with {client.model}")
-        outcome = paraphrase(client, groups)
+        outcome = await paraphrase(client, groups)
 
     generated = build_file(client.model, datetime.now(UTC).date(), outcome)
     OUTPUT.write_text(generated.model_dump_json(indent=2) + "\n")

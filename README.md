@@ -11,7 +11,7 @@ Deja runs the support, risk and case agents on one [Meko](https://mekodata.ai) m
 
 Built for **ContextCon: Remember Everything**, Theme 3 (fraud detection), borrowing from Theme 2 (support), Theme 7 (auditability) and Theme 8 (token efficiency).
 
-> **Status:** Phase 3 of 7. The synthetic world is finished and tested, and the Meko and Groq integrations are proven. The agents, the analyst console and the evaluation come next.
+> **Status:** Phase 4 of 7. The synthetic world, the agents, both memory backends and the evaluation harness are built and tested. Real model runs, the analyst console and the final evaluation come next.
 
 ## Setup
 
@@ -47,6 +47,23 @@ Each dataset directory contains:
 | `manifest.json` | Generator settings and record counts | Everyone |
 
 Labels sit in their own folder so the detection system can never read the answers.
+
+## Run the comparison
+
+```bash
+uv run deja run --config A --seed 7
+uv run deja run --config D --seed 7 --yes
+uv run deja compare --seed 7
+```
+
+| Config | What it is |
+|---|---|
+| A | Scripted policy: runbook keyword matching and a step-up check for every number change |
+| B | LLM support agents without memory |
+| C | LLM agents sharing one memory. Conversations are stored the default way, so customer statements become unattributed memories |
+| D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed patterns), recall scoped by account, and a code gate |
+
+In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team. Configurations B to D call Groq and ask for `--yes` first. Answers are cached in `.cache/llm`, so a rerun costs nothing.
 
 ## What the generator simulates
 

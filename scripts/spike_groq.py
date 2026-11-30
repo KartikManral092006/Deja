@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import re
 import sys
@@ -11,7 +12,8 @@ from rich.table import Table
 
 from deja.domain import Account, KillChainStage, LookalikeKind, Scenario, SupportRequest, Ticket
 from deja.generator import GeneratorConfig, generate_dataset
-from deja.llm.groq import GroqClient, Message
+from deja.llm.base import Message
+from deja.llm.groq import GroqClient
 from deja.settings import Settings
 from deja.support.catalogue import FIXES, FIXES_BY_ID
 
@@ -167,12 +169,15 @@ def main() -> int:
         help="Check memory-only help issues with and without a resolution memory.",
     )
     arguments = parser.parse_args()
+    return asyncio.run(measure(undocumented=arguments.undocumented))
 
+
+async def measure(*, undocumented: bool) -> int:
     settings = Settings()
-    with GroqClient(
+    async with GroqClient(
         settings.groq_base_url, settings.secret("groq_api_key"), settings.groq_model
     ) as client:
-        model_ids = client.available_models()
+        model_ids = await client.available_models()
         if client.model not in model_ids:
             console.print(f"[red]{client.model} is not offered.[/red] Available models:")
             for model_id in model_ids:
@@ -183,15 +188,15 @@ def main() -> int:
             account.account_id: account
             for account in generate_dataset(GeneratorConfig(seed=7)).accounts
         }
-        samples = undocumented_samples() if arguments.undocumented else pick_samples()
-        measurements = [ask(client, sample, accounts) for sample in samples]
+        samples = undocumented_samples() if undocumented else pick_samples()
+        measurements = [await ask(client, sample, accounts) for sample in samples]
 
     report(client.model, measurements, measurements[-1].rate_limits)
     return 0
 
 
-def ask(client: GroqClient, sample: Sample, accounts: dict[str, Account]) -> Measurement:
-    completion = client.complete(
+async def ask(client: GroqClient, sample: Sample, accounts: dict[str, Account]) -> Measurement:
+    completion = await client.complete(
         [Message("system", SYSTEM_PROMPT), Message("user", user_prompt(sample, accounts))]
     )
     match = JSON_OBJECT.search(completion.content)

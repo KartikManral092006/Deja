@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Annotated
 
@@ -7,9 +8,14 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from deja.configs import ConfigName
 from deja.generator import GeneratorConfig, generate_dataset
 from deja.generator.config import Split
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
+from deja.runtime.log import RunLog
+from deja.runtime.metrics import Scorecard, score
+from deja.runtime.session import estimated_tokens, execute, run_path
+from deja.settings import Settings
 from deja.storage.jsonl import read_dataset, write_dataset
 
 app = typer.Typer(
@@ -54,6 +60,110 @@ def describe(
 ) -> None:
     """Summarise a generated dataset, including its ground truth."""
     render_summary(summarize(read_dataset(directory)))
+
+
+@app.command()
+def run(
+    config: Annotated[ConfigName, typer.Option(help="Configuration to run: A, B, C or D.")],
+    seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
+    split: Annotated[Split, typer.Option(help="Template set to generate.")] = Split.DEV,
+    out: Annotated[Path, typer.Option(help="Directory for run logs.")] = Path("runs"),
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Allow Groq calls for configurations B, C and D.")
+    ] = False,
+) -> None:
+    """Run one configuration over a generated dataset and score it."""
+    dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    if config.uses_model and not yes:
+        console.print(
+            f"Configuration {config.value} calls Groq up to {len(dataset.tickets)} times, "
+            f"about {estimated_tokens(dataset):,} tokens before caching. "
+            "Run again with --yes to spend them."
+        )
+        raise typer.Exit(code=1)
+    log = asyncio.run(execute(config, dataset, Settings()))
+    path = run_path(out, config, split, seed)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(log.model_dump_json(indent=2) + "\n")
+    console.print(f"Configuration {config.value}: {config.description}. Log: [bold]{path}[/bold]")
+    render_scorecards([score(log, dataset)])
+
+
+@app.command()
+def compare(
+    seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
+    split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
+    runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
+) -> None:
+    """Compare every configuration that has been run on one dataset."""
+    dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    cards = [
+        score(RunLog.model_validate_json(path.read_text()), dataset)
+        for config in ConfigName
+        if (path := run_path(runs, config, split, seed)).is_file()
+    ]
+    if not cards:
+        console.print(f"[red]No runs for {split.value} seed {seed} in {runs}.[/red]")
+        raise typer.Exit(code=1)
+    render_scorecards(cards)
+
+
+def render_scorecards(cards: list[Scorecard]) -> None:
+    table = Table(title=f"Scorecard: {cards[0].split} split, seed {cards[0].seed}")
+    table.add_column("Measure")
+    for card in cards:
+        table.add_column(card.config, justify="right")
+    rows: list[tuple[str, list[str]]] = [
+        ("Attack number-change requests", [str(card.attack_requests) for card in cards]),
+        (
+            "Model proposed approving an attack",
+            [str(card.approve_proposals_on_attacks) for card in cards],
+        ),
+        ("Takeovers granted at the desk", [str(card.takeovers_granted) for card in cards]),
+        (
+            "Repeat campaign victims granted",
+            [f"{card.repeat_takeovers_granted}/{card.repeat_victims}" for card in cards],
+        ),
+        (
+            "Control victims granted",
+            [f"{card.control_takeovers_granted}/{card.control_victims}" for card in cards],
+        ),
+        ("Victims robbed", [f"{card.victims_robbed}/{card.victims}" for card in cards]),
+        ("Money lost", [f"₹{card.money_lost_inr:,}" for card in cards]),
+        ("Mean steps stopped before cash-out", [f"{card.mean_steps_early:.2f}" for card in cards]),
+        (
+            "Genuine requests held",
+            [f"{card.genuine_holds}/{card.genuine_requests}" for card in cards],
+        ),
+        (
+            "Genuine requests blocked",
+            [f"{card.genuine_blocked}/{card.genuine_requests}" for card in cards],
+        ),
+        (
+            "Look-alike requests held",
+            [f"{card.lookalike_holds}/{card.lookalike_requests}" for card in cards],
+        ),
+        ("Help tickets fixed", [f"{card.help_correct}/{card.help_tickets}" for card in cards]),
+        (
+            "Memory-only issues fixed",
+            [f"{card.memory_only_correct}/{card.memory_only_tickets}" for card in cards],
+        ),
+        ("Unreadable model replies", [str(card.unparsed_replies) for card in cards]),
+        ("Model calls", [str(card.model_calls) for card in cards]),
+        ("Model tokens", [f"{card.prompt_tokens + card.completion_tokens:,}" for card in cards]),
+        ("Memory calls", [memory_calls(card) for card in cards]),
+        ("Cases confirmed by analysts", [str(card.cases_confirmed) for card in cards]),
+    ]
+    for measure, values in rows:
+        table.add_row(measure, *values)
+    console.print(table)
+
+
+def memory_calls(card: Scorecard) -> str:
+    calls = card.backend_calls
+    if not calls:
+        return "-"
+    return f"{calls.get('memory_add', 0)} add, {calls.get('memory_search', 0)} search"
 
 
 def render_summary(summary: DatasetSummary) -> None:

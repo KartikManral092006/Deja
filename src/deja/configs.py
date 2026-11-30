@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+from enum import StrEnum
+
+from deja.agents.desk import DejaGate, SupportDesk
+from deja.agents.risk import RiskAgent
+from deja.agents.support import LlmSupportAgent, ScriptedSupportAgent, SupportAgent
+from deja.agents.watchlist import Watchlist
+from deja.domain import SupportChannel
+from deja.generator.dataset import Dataset
+from deja.llm.base import LanguageModel
+from deja.memory.backend import MemoryBackend
+from deja.memory.layout import NAIVE, TRUST_SPLIT
+from deja.memory.service import Memory
+from deja.runtime.runner import System
+from deja.support.knowledge import Knowledge
+
+
+class ConfigName(StrEnum):
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+
+    @property
+    def description(self) -> str:
+        return DESCRIPTIONS[self]
+
+    @property
+    def uses_model(self) -> bool:
+        return self is not ConfigName.A
+
+    @property
+    def uses_memory(self) -> bool:
+        return self in {ConfigName.C, ConfigName.D}
+
+
+DESCRIPTIONS: dict[ConfigName, str] = {
+    ConfigName.A: "Scripted policy: runbook matching and a step-up for every number change",
+    ConfigName.B: "LLM support agents without memory",
+    ConfigName.C: "LLM agents sharing one memory where everything is trusted",
+    ConfigName.D: "Deja: memory split by trust, labelled claims and a code gate",
+}
+
+
+class MissingComponentError(ValueError):
+    pass
+
+
+def agent_id(channel: SupportChannel) -> str:
+    return f"deja:{channel.value}_agent"
+
+
+def build_system(
+    name: ConfigName,
+    dataset: Dataset,
+    *,
+    model: LanguageModel | None = None,
+    backend: MemoryBackend | None = None,
+    backend_name: str | None = None,
+) -> System:
+    accounts = {account.account_id: account for account in dataset.accounts}
+    knowledge = Knowledge()
+    if name is ConfigName.A:
+        scripted: dict[SupportChannel, SupportAgent] = {
+            channel: ScriptedSupportAgent(agent_id(channel), knowledge)
+            for channel in SupportChannel
+        }
+        return System(name.value, SupportDesk(scripted), RiskAgent(accounts))
+
+    if model is None:
+        raise MissingComponentError(f"config {name} needs a language model")
+    if name is ConfigName.B:
+        agents: dict[SupportChannel, SupportAgent] = {
+            channel: LlmSupportAgent(agent_id(channel), model, knowledge, None)
+            for channel in SupportChannel
+        }
+        return System(name.value, SupportDesk(agents), RiskAgent(accounts), model=model.model)
+
+    if backend is None:
+        raise MissingComponentError(f"config {name} needs a memory backend")
+    memory = Memory(backend, NAIVE if name is ConfigName.C else TRUST_SPLIT)
+    watchlist = Watchlist()
+    agents = {
+        channel: LlmSupportAgent(agent_id(channel), model, knowledge, memory)
+        for channel in SupportChannel
+    }
+    gate = DejaGate(watchlist) if name is ConfigName.D else None
+    return System(
+        name.value,
+        SupportDesk(agents, gate),
+        RiskAgent(accounts, memory, watchlist),
+        memory=memory,
+        watchlist=watchlist,
+        model=model.model,
+        backend=backend_name,
+    )
