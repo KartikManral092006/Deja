@@ -10,13 +10,14 @@ from rich.console import Console
 from rich.table import Table
 
 from deja.configs import ConfigName
-from deja.generator import GeneratorConfig, generate_dataset
+from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import Split
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
+from deja.meko.client import MekoError
 from deja.runtime.log import RunLog
 from deja.runtime.metrics import Scorecard, combine, score
-from deja.runtime.session import estimated_tokens, execute, run_path
-from deja.settings import Provider, Settings
+from deja.runtime.session import BackendName, estimated_tokens, execute, meko_usage, run_path
+from deja.settings import MissingSettingError, Provider, Settings
 from deja.storage.jsonl import read_dataset, write_dataset
 
 app = typer.Typer(
@@ -77,27 +78,66 @@ def run(
         Provider | None,
         typer.Option(help="Model provider: local (Ollama, no quota) or groq. Defaults to .env."),
     ] = None,
+    backend: Annotated[
+        BackendName,
+        typer.Option(help="Memory for C and D: local (no quota) or meko (lifetime quota)."),
+    ] = BackendName.LOCAL,
+    keep_datapacks: Annotated[
+        bool, typer.Option(help="Keep the run's Meko datapacks so they can be inspected later.")
+    ] = False,
     yes: Annotated[
-        bool, typer.Option("--yes", help="Allow calls to a provider with a quota, such as Groq.")
+        bool,
+        typer.Option("--yes", help="Allow spending quota: Groq tokens or Meko's lifetime calls."),
     ] = False,
 ) -> None:
     """Run one configuration over a generated dataset and score it."""
     dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
     settings = Settings()
     chosen = provider or settings.llm_provider
-    if config.uses_model and chosen.has_quota and not yes:
+    costs = quota_costs(config, dataset, chosen, backend)
+    if costs and not yes:
+        spending = " and ".join(costs)
         console.print(
-            f"Configuration {config.value} calls {chosen.value} up to {len(dataset.tickets)} "
-            f"times, about {estimated_tokens(dataset):,} tokens before caching. "
-            "Run again with --yes to spend them."
+            f"Configuration {config.value} {spending}. Run again with --yes to spend them."
         )
         raise typer.Exit(code=1)
-    log = asyncio.run(execute(config, dataset, settings, chosen))
-    path = run_path(out, config, split, seed, settings.endpoint(chosen).model)
+    try:
+        log = asyncio.run(
+            execute(
+                config, dataset, settings, chosen, backend=backend, keep_datapacks=keep_datapacks
+            )
+        )
+    except (MekoError, MissingSettingError) as error:
+        console.print(f"[red]{error}[/red]")
+        raise typer.Exit(code=1) from error
+    path = run_path(out, config, split, seed, settings.endpoint(chosen).model, backend=backend)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(log.model_dump_json(indent=2) + "\n")
     console.print(f"Configuration {config.value}: {config.description}. Log: [bold]{path}[/bold]")
+    if log.kept_datapacks:
+        kept = ", ".join(
+            f"{pack} {datapack_id}" for pack, datapack_id in log.kept_datapacks.items()
+        )
+        console.print(f"Kept Meko datapacks: {kept}")
     render_scorecards([score(log, dataset)])
+
+
+def quota_costs(
+    config: ConfigName, dataset: Dataset, provider: Provider, backend: BackendName
+) -> list[str]:
+    costs: list[str] = []
+    if config.uses_model and provider.has_quota:
+        costs.append(
+            f"calls {provider.value} up to {len(dataset.tickets)} times, "
+            f"about {estimated_tokens(dataset):,} tokens before caching"
+        )
+    if config.uses_memory and backend is BackendName.MEKO:
+        usage = meko_usage(config, dataset)
+        costs.append(
+            f"makes about {usage.searches} Meko memory searches and "
+            f"{usage.conversation_messages} conversation messages from a lifetime quota"
+        )
+    return costs
 
 
 @app.command()
@@ -110,6 +150,9 @@ def compare(
     provider: Annotated[
         Provider | None, typer.Option(help="Compare runs made with this provider's model.")
     ] = None,
+    backend: Annotated[
+        BackendName, typer.Option(help="Compare C and D runs made on this memory backend.")
+    ] = BackendName.LOCAL,
 ) -> None:
     """Compare every configuration that has been run on one or more datasets."""
     seeds = sorted(set(seed or [0]))
@@ -119,7 +162,9 @@ def compare(
     }
     cards: list[Scorecard] = []
     for config in ConfigName:
-        paths = {value: run_path(runs, config, split, value, model) for value in seeds}
+        paths = {
+            value: run_path(runs, config, split, value, model, backend=backend) for value in seeds
+        }
         missing = [str(value) for value, path in paths.items() if not path.is_file()]
         if len(missing) == len(seeds):
             continue

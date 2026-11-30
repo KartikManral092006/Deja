@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 
 from deja.configs import ConfigName, build_system
 from deja.generator.config import Split
 from deja.generator.dataset import Dataset
+from deja.llm.base import LanguageModel
 from deja.llm.cache import CachedLanguageModel
 from deja.llm.chat import ChatClient
+from deja.meko.client import MekoClient
 from deja.memory.local import LocalBackend
+from deja.memory.meko import DEFAULT_RETRY, RetryPolicy
+from deja.memory.workspace import MekoAdmin, MekoWorkspace
 from deja.runtime.log import RunLog
 from deja.runtime.runner import Runner
 from deja.settings import Provider, Settings
@@ -16,14 +23,49 @@ from deja.settings import Provider, Settings
 TOKENS_PER_CALL_ESTIMATE = 650
 CACHE_DIRECTORY = Path(".cache/llm")
 SCRIPTED_DIRECTORY = "scripted"
+MEKO_SUFFIX = "-meko"
+
+
+class BackendName(StrEnum):
+    LOCAL = "local"
+    MEKO = "meko"
+
+
+@dataclass(frozen=True, slots=True)
+class MekoUsage:
+    searches: int
+    conversation_messages: int
 
 
 def estimated_tokens(dataset: Dataset) -> int:
     return len(dataset.tickets) * TOKENS_PER_CALL_ESTIMATE
 
 
-def run_path(directory: Path, config: ConfigName, split: Split, seed: int, model: str) -> Path:
-    folder = model_slug(model) if config.uses_model else SCRIPTED_DIRECTORY
+def meko_usage(config: ConfigName, dataset: Dataset) -> MekoUsage:
+    layout = config.layout
+    if layout is None:
+        return MekoUsage(searches=0, conversation_messages=0)
+    return MekoUsage(
+        searches=sum(len(layout.reads(ticket.request)) for ticket in dataset.tickets),
+        conversation_messages=len(dataset.tickets),
+    )
+
+
+def run_path(
+    directory: Path,
+    config: ConfigName,
+    split: Split,
+    seed: int,
+    model: str,
+    *,
+    backend: BackendName = BackendName.LOCAL,
+) -> Path:
+    if not config.uses_model:
+        folder = SCRIPTED_DIRECTORY
+    elif config.uses_memory and backend is BackendName.MEKO:
+        folder = model_slug(model) + MEKO_SUFFIX
+    else:
+        folder = model_slug(model)
     return directory / folder / f"{config.value}-{split.value}-seed-{seed}.json"
 
 
@@ -31,23 +73,65 @@ def model_slug(model: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", model.casefold()).strip("-")
 
 
+def workspace_name(config: ConfigName, dataset: Dataset) -> str:
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    generated = dataset.config
+    return f"deja-{config.value}-{generated.split.value}-seed-{generated.seed}-{stamp}"
+
+
 async def execute(
     config: ConfigName,
     dataset: Dataset,
     settings: Settings,
     provider: Provider | None = None,
+    *,
+    backend: BackendName = BackendName.LOCAL,
+    keep_datapacks: bool = False,
     cache_directory: Path = CACHE_DIRECTORY,
 ) -> RunLog:
     if not config.uses_model:
         return await Runner(dataset, build_system(config, dataset)).run()
     async with ChatClient.for_endpoint(settings.endpoint(provider)) as client:
         model = CachedLanguageModel(client, cache_directory)
-        backend = LocalBackend() if config.uses_memory else None
+        if config.uses_memory and backend is BackendName.MEKO:
+            async with MekoClient(settings.meko_mcp_url, settings.secret("meko_api_key")) as meko:
+                return await run_on_meko(
+                    config, dataset, model, meko, keep_datapacks=keep_datapacks
+                )
+        local = LocalBackend() if config.uses_memory else None
         system = build_system(
             config,
             dataset,
             model=model,
-            backend=backend,
-            backend_name="local" if backend is not None else None,
+            backend=local,
+            backend_name=BackendName.LOCAL.value if local is not None else None,
         )
         return await Runner(dataset, system).run()
+
+
+async def run_on_meko(
+    config: ConfigName,
+    dataset: Dataset,
+    model: LanguageModel,
+    meko: MekoAdmin,
+    *,
+    keep_datapacks: bool = False,
+    retry: RetryPolicy = DEFAULT_RETRY,
+) -> RunLog:
+    layout = config.layout
+    if layout is None:
+        raise ValueError(f"configuration {config.value} keeps no memory to store in Meko")
+    workspace = MekoWorkspace(
+        meko, layout, workspace_name(config, dataset), keep=keep_datapacks, retry=retry
+    )
+    async with workspace:
+        system = build_system(
+            config,
+            dataset,
+            model=model,
+            backend=workspace.backend,
+            backend_name=BackendName.MEKO.value,
+        )
+        log = await Runner(dataset, system).run()
+    kept = {pack.value: datapack_id for pack, datapack_id in workspace.datapacks.items()}
+    return log.model_copy(update={"kept_datapacks": kept})

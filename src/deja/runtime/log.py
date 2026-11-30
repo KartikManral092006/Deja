@@ -54,3 +54,4 @@ class RunLog(Record):
     events: tuple[EventRecord, ...] = ()
     cases: tuple[CaseRecord, ...] = ()
     backend_calls: dict[str, int] = Field(default_factory=dict)
+    kept_datapacks: dict[str, str] = Field(default_factory=dict)

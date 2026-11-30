@@ -5,14 +5,16 @@ import json
 
 import pytest
 
+from deja.meko.client import MekoError
 from deja.memory.layout import NAIVE, TRUST_SPLIT
 from deja.memory.local import LocalBackend
-from deja.memory.meko import MekoBackend
+from deja.memory.meko import QUOTA_REACHED, RATE_LIMITED, MekoBackend
 from deja.memory.records import MemoryRecord, Pack, Trust
 from deja.memory.service import Memory
+from deja.memory.workspace import MekoWorkspace
 from deja.retrieval import TfidfIndex
 from deja.support.catalogue import FIXES_BY_ID
-from tests.fakes import FakeMeko
+from tests.fakes import NO_WAIT, FakeMeko
 from tests.samples import CASE, CHANGE, PLANT
 
 
@@ -164,3 +166,128 @@ def test_trust_split_shares_confirmed_patterns_across_accounts() -> None:
     elsewhere = CHANGE.model_copy(update={"account_id": "acc_00099"})
     hits = asyncio.run(memory.recall(elsewhere))
     assert [hit.pack for hit in hits] == [Pack.PATTERNS]
+
+
+def test_layouts_name_every_pack_they_need() -> None:
+    assert NAIVE.packs == (Pack.SHARED,)
+    assert TRUST_SPLIT.packs == (Pack.TRANSCRIPTS, Pack.INTAKE, Pack.DESK, Pack.PATTERNS)
+
+
+def test_meko_backend_waits_out_rate_limits() -> None:
+    limited = MekoError("too many requests", code=RATE_LIMITED)
+    meko = FakeMeko(failures={"memory_search": [limited, limited]})
+    backend = MekoBackend(meko, {Pack.DESK: "dp-desk"}, "trace", retry=NO_WAIT)
+    assert asyncio.run(backend.search(Pack.DESK, "query", 3)) == []
+    assert backend.calls["memory_search"] == 3
+
+
+def test_meko_backend_never_retries_a_spent_quota() -> None:
+    spent = MekoError("lifetime cap reached", code=QUOTA_REACHED)
+    meko = FakeMeko(failures={"memory_search": [spent]})
+    backend = MekoBackend(meko, {Pack.DESK: "dp-desk"}, "trace", retry=NO_WAIT)
+    with pytest.raises(MekoError, match="lifetime cap"):
+        asyncio.run(backend.search(Pack.DESK, "query", 3))
+    assert len(meko.tools("memory_search")) == 1
+
+
+def test_meko_backend_retries_a_transient_failure_only_once() -> None:
+    dropped = MekoError("connection already closed")
+    record = MemoryRecord(Pack.INTAKE, "claim text", Trust.CLAIM)
+    recovered = FakeMeko(failures={"memory_add": [dropped]})
+    backend = MekoBackend(recovered, {Pack.INTAKE: "dp-intake"}, "trace", retry=NO_WAIT)
+    assert asyncio.run(backend.add(record)) is not None
+    broken = FakeMeko(failures={"memory_add": [dropped, dropped]})
+    backend = MekoBackend(broken, {Pack.INTAKE: "dp-intake"}, "trace", retry=NO_WAIT)
+    with pytest.raises(MekoError, match="already closed"):
+        asyncio.run(backend.add(record))
+    assert len(broken.tools("memory_add")) == 2
+
+
+def test_meko_conversation_retries_reuse_one_seed_and_one_conversation() -> None:
+    meko = FakeMeko(failures={"conversation_add_message": [MekoError("connection refused")]})
+    backend = MekoBackend(meko, {Pack.TRANSCRIPTS: "dp-transcripts"}, "trace", retry=NO_WAIT)
+    asyncio.run(
+        backend.record_conversation(
+            Pack.TRANSCRIPTS,
+            agent_id="deja:chat_agent",
+            title="tkt_0018",
+            customer_text="hello",
+            reply="hi",
+            reasoning="r",
+        )
+    )
+    first, second = meko.tools("conversation_add_message")
+    assert first["seed"] == second["seed"] == "conversation1:deja:chat_agent:tkt_0018"
+    assert len(meko.conversations) == 1
+
+
+def test_meko_workspace_makes_a_datapack_per_pack_and_deletes_them_after() -> None:
+    meko = FakeMeko()
+
+    async def use() -> dict[Pack, str]:
+        async with MekoWorkspace(meko, TRUST_SPLIT, "deja-run", retry=NO_WAIT) as workspace:
+            await workspace.backend.search(Pack.PATTERNS, "query", 3)
+            return workspace.datapacks
+
+    datapacks = asyncio.run(use())
+    assert list(datapacks) == list(TRUST_SPLIT.packs)
+    assert [arguments["name"] for arguments in meko.tools("datapack_create")] == [
+        "deja-run-transcripts",
+        "deja-run-intake",
+        "deja-run-desk",
+        "deja-run-patterns",
+    ]
+    assert meko.tools("memory_search")[0]["datapack_id"] == datapacks[Pack.PATTERNS]
+    assert meko.datapacks == {}
+    assert sorted(meko.deleted) == sorted(datapacks.values())
+
+
+def test_meko_workspace_keeps_its_datapacks_when_asked() -> None:
+    meko = FakeMeko()
+
+    async def use() -> None:
+        async with MekoWorkspace(meko, NAIVE, "deja-run", keep=True):
+            pass
+
+    asyncio.run(use())
+    assert meko.datapacks == {"dp1": "deja-run-shared"}
+    assert meko.deleted == []
+
+
+def test_meko_workspace_deletes_its_datapacks_after_a_failed_run() -> None:
+    meko = FakeMeko()
+
+    async def crash() -> None:
+        async with MekoWorkspace(meko, TRUST_SPLIT, "deja-run"):
+            raise RuntimeError("run crashed")
+
+    with pytest.raises(RuntimeError, match="run crashed"):
+        asyncio.run(crash())
+    assert meko.datapacks == {}
+    assert len(meko.deleted) == len(TRUST_SPLIT.packs)
+
+
+def test_meko_workspace_removes_what_it_made_when_setup_fails() -> None:
+    refused = MekoError("datapack limit reached")
+    meko = FakeMeko(failures={"datapack_create": [None, None, refused]})
+
+    async def use() -> None:
+        async with MekoWorkspace(meko, TRUST_SPLIT, "deja-run"):
+            pass
+
+    with pytest.raises(MekoError, match="datapack limit"):
+        asyncio.run(use())
+    assert meko.datapacks == {}
+    assert meko.deleted == ["dp1", "dp2"]
+
+
+def test_meko_workspace_names_the_datapacks_it_could_not_delete() -> None:
+    meko = FakeMeko(failures={"datapack_delete": [MekoError("server busy")]})
+
+    async def use() -> None:
+        async with MekoWorkspace(meko, NAIVE, "deja-run"):
+            pass
+
+    with pytest.raises(MekoError, match="could not delete Meko datapacks dp1"):
+        asyncio.run(use())
+    assert meko.datapacks == {"dp1": "deja-run-shared"}

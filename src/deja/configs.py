@@ -10,7 +10,7 @@ from deja.domain import SupportChannel
 from deja.generator.dataset import Dataset
 from deja.llm.base import LanguageModel
 from deja.memory.backend import MemoryBackend
-from deja.memory.layout import NAIVE, TRUST_SPLIT
+from deja.memory.layout import NAIVE, TRUST_SPLIT, MemoryLayout
 from deja.memory.service import Memory
 from deja.runtime.runner import System
 from deja.support.knowledge import Knowledge
@@ -32,8 +32,12 @@ class ConfigName(StrEnum):
         return self is not ConfigName.A
 
     @property
+    def layout(self) -> MemoryLayout | None:
+        return LAYOUTS.get(self)
+
+    @property
     def uses_memory(self) -> bool:
-        return self in {ConfigName.C, ConfigName.D, ConfigName.D_NO_PATTERNS}
+        return self.layout is not None
 
     @property
     def uses_gate(self) -> bool:
@@ -46,6 +50,12 @@ DESCRIPTIONS: dict[ConfigName, str] = {
     ConfigName.C: "LLM agents sharing one memory where everything is trusted",
     ConfigName.D: "Deja: memory split by trust, labelled claims and a code gate",
     ConfigName.D_NO_PATTERNS: "Ablation: Deja with confirmed scam patterns kept out of the prompt",
+}
+
+LAYOUTS: dict[ConfigName, MemoryLayout] = {
+    ConfigName.C: NAIVE,
+    ConfigName.D: TRUST_SPLIT,
+    ConfigName.D_NO_PATTERNS: TRUST_SPLIT,
 }
 
 
@@ -83,9 +93,12 @@ def build_system(
         }
         return System(name.value, SupportDesk(agents), RiskAgent(accounts), model=model.model)
 
+    layout = name.layout
+    if layout is None:
+        raise MissingComponentError(f"config {name} has no memory layout")
     if backend is None:
         raise MissingComponentError(f"config {name} needs a memory backend")
-    memory = Memory(backend, NAIVE if name is ConfigName.C else TRUST_SPLIT)
+    memory = Memory(backend, layout)
     watchlist = Watchlist()
     sees_patterns = name is not ConfigName.D_NO_PATTERNS
     agents = {

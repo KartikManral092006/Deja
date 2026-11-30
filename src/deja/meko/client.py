@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 
 class MekoError(RuntimeError):
-    pass
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class MekoRecord(BaseModel):
@@ -77,7 +79,11 @@ class MekoClient:
             raise MekoError(f"{tool} failed: {text}")
         payload = decode_payload(text)
         if isinstance(payload, dict) and "error" in payload:
-            raise MekoError(f"{tool} returned {payload['error']}: {payload.get('detail', '')}")
+            code = payload["error"]
+            raise MekoError(
+                f"{tool} returned {code}: {payload.get('detail', '')}",
+                code=code if isinstance(code, str) else None,
+            )
         return payload
 
     async def create_conversation(
@@ -94,6 +100,13 @@ class MekoClient:
     async def list_datapacks(self, conversation_id: str) -> list[DatapackSummary]:
         payload = await self.call("datapack_list", conversation_id=conversation_id)
         return DATAPACK_LIST.validate_python(payload)
+
+    async def create_datapack(self, name: str, conversation_id: str) -> DatapackSummary:
+        payload = await self.call("datapack_create", name=name, conversation_id=conversation_id)
+        return DatapackSummary.model_validate(payload)
+
+    async def delete_datapack(self, datapack_id: str, conversation_id: str) -> None:
+        await self.call("datapack_delete", datapack_id=datapack_id, conversation_id=conversation_id)
 
     def _require_session(self) -> ClientSession:
         if self._session is None:

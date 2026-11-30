@@ -36,6 +36,11 @@ class MemoryLayout:
     change_reads: tuple[Read, ...]
     labels_trust: bool
 
+    @property
+    def packs(self) -> tuple[Pack, ...]:
+        named = (self.transcripts, self.claims, self.observations, self.patterns)
+        return tuple(dict.fromkeys(pack for pack in named if pack is not None))
+
     def reads(self, request: SupportRequest) -> tuple[Read, ...]:
         return self.change_reads if request is SupportRequest.CHANGE_NUMBER else self.help_reads
 

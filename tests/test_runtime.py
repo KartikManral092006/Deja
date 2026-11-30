@@ -16,14 +16,15 @@ from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import Split
 from deja.llm.base import Message
 from deja.llm.cache import CachedLanguageModel
+from deja.memory.layout import TRUST_SPLIT
 from deja.memory.local import LocalBackend
 from deja.memory.records import Pack
 from deja.runtime.environment import ChangePath, Environment
 from deja.runtime.log import RunLog
 from deja.runtime.metrics import combine, score
 from deja.runtime.runner import Runner
-from deja.runtime.session import run_path
-from tests.fakes import FakeLanguageModel, approve_everything
+from deja.runtime.session import BackendName, meko_usage, run_on_meko, run_path
+from tests.fakes import NO_WAIT, FakeLanguageModel, FakeMeko, approve_everything
 
 MEMORY_LINE = re.compile(r"^- \[(mem_\d+) · (\w+)\]", re.MULTILINE)
 
@@ -292,3 +293,59 @@ def test_run_paths_separate_models_and_share_the_scripted_baseline() -> None:
     assert local == Path("runs/qwen3-4b-instruct/D-dev-seed-7.json")
     assert hosted == Path("runs/qwen-qwen3-8-27b/D-dev-seed-7.json")
     assert scripted == Path("runs/scripted/A-dev-seed-7.json")
+
+
+def test_meko_runs_get_their_own_folder_only_when_they_use_memory() -> None:
+    meko = BackendName.MEKO
+    on_meko = run_path(Path("runs"), ConfigName.D, Split.DEV, 7, "qwen3:4b-instruct", backend=meko)
+    no_memory = run_path(
+        Path("runs"), ConfigName.B, Split.DEV, 7, "qwen3:4b-instruct", backend=meko
+    )
+    assert on_meko == Path("runs/qwen3-4b-instruct-meko/D-dev-seed-7.json")
+    assert no_memory == Path("runs/qwen3-4b-instruct/B-dev-seed-7.json")
+
+
+def test_config_d_runs_on_meko_within_its_estimate_and_cleans_up(small_dataset: Dataset) -> None:
+    meko = FakeMeko()
+    log = asyncio.run(
+        run_on_meko(ConfigName.D, small_dataset, FakeLanguageModel(), meko, retry=NO_WAIT)
+    )
+    usage = meko_usage(ConfigName.D, small_dataset)
+    assert log.backend == "meko"
+    assert len(meko.tools("memory_search")) == usage.searches
+    assert len(meko.tools("conversation_add_message")) == usage.conversation_messages
+    used = {arguments["datapack_id"] for arguments in meko.tools("memory_add")}
+    assert used <= set(meko.deleted)
+    assert len(meko.deleted) == len(TRUST_SPLIT.packs)
+    assert (meko.datapacks, log.kept_datapacks) == ({}, {})
+
+
+def test_kept_meko_datapacks_are_named_for_the_run_and_logged(small_dataset: Dataset) -> None:
+    meko = FakeMeko()
+    log = asyncio.run(
+        run_on_meko(
+            ConfigName.C,
+            small_dataset,
+            FakeLanguageModel(),
+            meko,
+            keep_datapacks=True,
+            retry=NO_WAIT,
+        )
+    )
+    [(datapack_id, name)] = meko.datapacks.items()
+    assert log.kept_datapacks == {"shared": datapack_id}
+    assert name.startswith("deja-C-dev-seed-5-")
+    assert name.endswith("-shared")
+
+
+def test_cli_asks_before_spending_meko_quota(tmp_path: Path, small_dataset: Dataset) -> None:
+    result = CliRunner().invoke(
+        app,
+        ["run", "--config", "D", "--seed", "5", "--backend", "meko", "--out", str(tmp_path)],
+    )
+    output = " ".join(result.output.split())
+    searches = meko_usage(ConfigName.D, small_dataset).searches
+    assert result.exit_code == 1
+    assert f"about {searches} Meko memory searches" in output
+    assert "--yes" in output
+    assert not list(tmp_path.iterdir())

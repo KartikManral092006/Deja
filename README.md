@@ -82,6 +82,20 @@ uv run deja compare --split eval --seed 101 --seed 102 --seed 103
 
 A configuration is left out unless it has a run for every seed. Takeovers depend on which attackers happen to pass a step-up check, so the scorecard also reports two measures that don't: attackers held at the desk, and expected takeovers at the step-up pass rate.
 
+### Run on Meko
+
+C, D and the ablation keep their memory in a local stand-in by default. Add `--backend meko` to keep it in Meko instead (`MEKO_API_KEY` must be set in `.env`):
+
+```bash
+uv run deja run --config D --seed 7 --backend meko --yes
+uv run deja compare --seed 7 --backend meko
+```
+
+- **Fresh datapacks for each run.** Every run creates its own datapacks, one per memory pack (four for D, one for C), so no run reads another's memory. They are deleted when the run ends, even if it fails. Pass `--keep-datapacks` to keep them for inspection in the Meko UI; their ids are printed and saved in the run log.
+- **Lifetime quota.** Meko's Free tier allows 1,000 memory searches and 1,000 conversation messages per account, ever. One D run on one seed uses about 310 searches and 150 conversation messages. The command shows the exact counts and only runs with `--yes`.
+- **Failures follow Meko's guidance.** A rate limit waits 60 seconds and tries again, up to three times. Other failures of a search, memory write or conversation message are retried once; conversation messages carry a dedup seed so a retry can't store a turn twice. A spent quota is never retried: the run stops with Meko's error.
+- **Separate logs.** Meko runs are logged under `runs/<model>-meko/`, apart from local runs.
+
 ## What the generator simulates
 
 With default settings: 200 accounts over 30 days, about 1,450–1,570 events and 140–155 support tickets.
@@ -117,10 +131,15 @@ src/deja/
 ├── domain.py          Accounts, events, tickets, labels and their validation rules
 ├── ground_truth.py    Victim grouping for the evaluator
 ├── cli.py             The deja command
+├── configs.py         Configurations A to D and the ablation
 ├── settings.py        Settings loaded from .env
+├── agents/            Support, risk and gate logic, prompts, evidence filter, watchlist
+├── memory/            Memory layouts, the local stand-in, the Meko backend and per-run
+│                      Meko datapacks
+├── runtime/           Run loop, environment, analyst, run logs and scorecards
 ├── support/           The bank's fix catalogue and runbooks
 ├── meko/              Typed client for the Meko MCP server
-├── llm/               Groq client with rate-limit retries
+├── llm/               Chat client for the local model and Groq, with an answer cache
 ├── generator/         Seeded synthetic world: population, baseline, help desk, campaigns,
 │   │                  look-alikes
 │   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
