@@ -147,6 +147,7 @@ src/deja/
 │   │                  look-alikes
 │   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
 └── storage/           JSONL dataset files
+docs/                  The demo video script
 scripts/               Meko and Groq checks, and the template rewording tool
 tests/                 Invariant tests run across several seeds
 ```
