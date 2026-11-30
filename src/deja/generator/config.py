@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Self
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from deja.domain import LookalikeKind
+
+
+class GeneratorConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    seed: int = 0
+    start: AwareDatetime = datetime(2026, 12, 1, tzinfo=UTC)
+    duration_days: int = Field(default=30, ge=14, le=365)
+    account_count: int = Field(default=200, ge=40, le=100_000)
+    sessions_per_account: float = Field(default=4.0, gt=0)
+    campaign_count: int = Field(default=5, ge=1)
+    control_campaign_count: int = Field(default=2, ge=0)
+    min_victims: int = Field(default=4, ge=2)
+    max_victims: int = Field(default=7, ge=2)
+    infrastructure_reuse: float = Field(default=0.6, ge=0.0, le=1.0)
+    lookalikes_per_kind: int = Field(default=3, ge=1)
+
+    @property
+    def end(self) -> datetime:
+        return self.start + timedelta(days=self.duration_days)
+
+    @property
+    def reserved_accounts(self) -> int:
+        campaigns = self.campaign_count + self.control_campaign_count
+        return campaigns * self.max_victims + len(LookalikeKind) * self.lookalikes_per_kind
+
+    @model_validator(mode="after")
+    def _check_capacity(self) -> Self:
+        if self.min_victims > self.max_victims:
+            raise ValueError("min_victims must not exceed max_victims")
+        if self.sessions_per_account > self.duration_days:
+            raise ValueError("sessions_per_account must not exceed duration_days")
+        if self.reserved_accounts > self.account_count:
+            raise ValueError(
+                f"{self.reserved_accounts} accounts are needed for victims and look-alikes, "
+                f"but account_count is {self.account_count}"
+            )
+        return self
