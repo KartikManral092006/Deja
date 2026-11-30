@@ -59,7 +59,7 @@ text.eval = [
 ]
 
 [[issue]]
-fix_id = "clear_device_binding"
+fix_id = "resync_kyc_profile"
 weight = 3
 text.dev = [
     "Since the app updated on {day} it shows error E-417 and closes every time I open it.",
@@ -71,7 +71,7 @@ text.eval = [
 ]
 
 [[issue]]
-fix_id = "regenerate_statement"
+fix_id = "reset_email_bounce_flag"
 weight = 2
 text.dev = [
     "My e-statement for {month} never came, every other month is there.",
@@ -83,7 +83,7 @@ text.eval = [
 ]
 
 [[issue]]
-fix_id = "revoke_duplicate_mandate"
+fix_id = "explain_preauth_hold"
 weight = 2
 text.dev = [
     "My AutoPay for {merchant} took ₹{amount} twice on {day}.",

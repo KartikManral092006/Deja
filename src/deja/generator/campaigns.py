@@ -28,7 +28,6 @@ from deja.generator.network import CITIES, Network, NetworkKind
 from deja.generator.sampling import minutes, rounded
 from deja.generator.scripts import Playbook, PriorContact
 from deja.generator.world import World
-from deja.support.catalogue import FIXES
 
 FARM_DEVICES = 3
 MULE_ACCOUNTS = 2
@@ -288,7 +287,7 @@ class CampaignRunner:
         if not kit.playbook.story.is_planted:
             return None
         planted_at = attack.change_at - timedelta(days=self._rng.uniform(*PLANT_LEAD_DAYS))
-        fix_id = self._rng.choice(FIXES).fix_id
+        fix_id = self._rng.choice(tuple(self._writer.issue_weights))
         return DraftTicket(
             opened_at=planted_at,
             account_id=attack.victim.account_id,

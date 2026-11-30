@@ -29,10 +29,20 @@ def all_texts() -> list[tuple[str, dict[Split, tuple[str, ...]]]]:
     return groups
 
 
-def test_templates_cover_every_fix_and_story() -> None:
-    bank = load_templates()
-    assert set(bank.issues) == set(FIXES_BY_ID)
-    assert set(bank.stories) == set(Story)
+def test_templates_cover_every_story() -> None:
+    assert set(load_templates().stories) == set(Story)
+
+
+def test_issues_resolve_with_catalogue_fixes_and_leave_decoys() -> None:
+    issues = set(load_templates().issues)
+    assert issues < set(FIXES_BY_ID)
+    assert all(not FIXES_BY_ID[fix_id].documented for fix_id in set(FIXES_BY_ID) - issues)
+
+
+def test_some_issues_have_no_runbook() -> None:
+    documented = [FIXES_BY_ID[fix_id].documented for fix_id in load_templates().issues]
+    assert any(documented)
+    assert not all(documented)
 
 
 def test_only_planted_stories_have_claims() -> None:

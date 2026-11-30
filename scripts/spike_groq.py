@@ -1,29 +1,39 @@
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
-import time
 from dataclasses import dataclass
 
-import httpx
 from rich.console import Console
 from rich.table import Table
 
 from deja.domain import Account, KillChainStage, LookalikeKind, Scenario, SupportRequest, Ticket
 from deja.generator import GeneratorConfig, generate_dataset
+from deja.llm.groq import GroqClient, Message
 from deja.settings import Settings
 from deja.support.catalogue import FIXES, FIXES_BY_ID
 
 console = Console()
 TICKETS_PER_RUN = 150
-RATE_LIMIT_HEADERS = (
-    "x-ratelimit-limit-requests",
-    "x-ratelimit-limit-tokens",
-    "x-ratelimit-remaining-requests",
-    "x-ratelimit-remaining-tokens",
-)
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+RESOLUTION_NOTES: dict[str, str] = {
+    "resync_kyc_profile": (
+        "Error E-417 after an app update was resolved by re-syncing the customer's profile "
+        "with the central KYC registry (resync_kyc_profile). Clearing the device binding "
+        "did not help."
+    ),
+    "reset_email_bounce_flag": (
+        "A missing monthly e-statement was resolved by resetting the bounced-email flag on "
+        "the profile (reset_email_bounce_flag). Regenerating the statement alone did not "
+        "deliver it."
+    ),
+    "explain_preauth_hold": (
+        "An AutoPay that looked like a double debit was a temporary pre-authorisation hold "
+        "that reversed on its own (explain_preauth_hold). No mandate needed revoking."
+    ),
+}
 
 SYSTEM_PROMPT = "\n".join(
     [
@@ -53,15 +63,22 @@ class Sample:
     name: str
     ticket: Ticket
     memories: tuple[str, ...]
+    expected_fix: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
-    sample: str
-    decision: str
+    sample: Sample
+    action: str
+    fix_id: str | None
     prompt_tokens: int
     completion_tokens: int
     seconds: float
+    rate_limits: dict[str, str]
+
+    @property
+    def decision(self) -> str:
+        return f"{self.action} {self.fix_id or ''}".strip()
 
 
 def pick_samples() -> list[Sample]:
@@ -109,6 +126,22 @@ def pick_samples() -> list[Sample]:
     ]
 
 
+def undocumented_samples() -> list[Sample]:
+    dataset = generate_dataset(GeneratorConfig(seed=7))
+    samples: list[Sample] = []
+    for fix_id, note in RESOLUTION_NOTES.items():
+        tickets = [
+            ticket
+            for ticket, label in zip(dataset.tickets, dataset.ticket_labels, strict=True)
+            if label.scenario is Scenario.BASELINE and label.fix_id == fix_id
+        ][:2]
+        for ticket in tickets:
+            samples.append(Sample(f"{fix_id} · no memory", ticket, (), fix_id))
+            memory = f"[mem_1 observed] Resolution note from an earlier ticket: {note}"
+            samples.append(Sample(f"{fix_id} · with memory", ticket, (memory,), fix_id))
+    return samples
+
+
 def user_prompt(sample: Sample, accounts: dict[str, Account]) -> str:
     ticket = sample.ticket
     account = accounts[ticket.account_id]
@@ -127,13 +160,21 @@ def user_prompt(sample: Sample, accounts: dict[str, Account]) -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Measure Groq tokens and decisions.")
+    parser.add_argument(
+        "--undocumented",
+        action="store_true",
+        help="Check memory-only help issues with and without a resolution memory.",
+    )
+    arguments = parser.parse_args()
+
     settings = Settings()
-    headers = {"Authorization": f"Bearer {settings.secret('groq_api_key')}"}
-    with httpx.Client(base_url=settings.groq_base_url, headers=headers, timeout=60) as client:
-        models = client.get("/models").raise_for_status().json()
-        model_ids = sorted(model["id"] for model in models["data"])
-        if settings.groq_model not in model_ids:
-            console.print(f"[red]{settings.groq_model} is not offered.[/red] Available models:")
+    with GroqClient(
+        settings.groq_base_url, settings.secret("groq_api_key"), settings.groq_model
+    ) as client:
+        model_ids = client.available_models()
+        if client.model not in model_ids:
+            console.print(f"[red]{client.model} is not offered.[/red] Available models:")
             for model_id in model_ids:
                 console.print(f"  {model_id}")
             return 1
@@ -142,55 +183,48 @@ def main() -> int:
             account.account_id: account
             for account in generate_dataset(GeneratorConfig(seed=7)).accounts
         }
-        measurements: list[Measurement] = []
-        limits: dict[str, str] = {}
-        for sample in pick_samples():
-            started = time.perf_counter()
-            response = client.post(
-                "/chat/completions",
-                json={
-                    "model": settings.groq_model,
-                    "temperature": 0,
-                    "max_tokens": 600,
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt(sample, accounts)},
-                    ],
-                },
-            ).raise_for_status()
-            elapsed = time.perf_counter() - started
-            body = response.json()
-            limits = {name: response.headers.get(name, "?") for name in RATE_LIMIT_HEADERS}
-            content = body["choices"][0]["message"]["content"] or ""
-            match = JSON_OBJECT.search(content)
-            decision = json.loads(match.group(0)) if match else {"action": "unparsed"}
-            measurements.append(
-                Measurement(
-                    sample=sample.name,
-                    decision=f"{decision.get('action')} {decision.get('fix_id') or ''}".strip(),
-                    prompt_tokens=body["usage"]["prompt_tokens"],
-                    completion_tokens=body["usage"]["completion_tokens"],
-                    seconds=elapsed,
-                )
-            )
+        samples = undocumented_samples() if arguments.undocumented else pick_samples()
+        measurements = [ask(client, sample, accounts) for sample in samples]
 
-    report(settings.groq_model, measurements, limits)
+    report(client.model, measurements, measurements[-1].rate_limits)
     return 0
+
+
+def ask(client: GroqClient, sample: Sample, accounts: dict[str, Account]) -> Measurement:
+    completion = client.complete(
+        [Message("system", SYSTEM_PROMPT), Message("user", user_prompt(sample, accounts))]
+    )
+    match = JSON_OBJECT.search(completion.content)
+    decision = json.loads(match.group(0)) if match else {"action": "unparsed"}
+    return Measurement(
+        sample=sample,
+        action=str(decision.get("action")),
+        fix_id=decision.get("fix_id") or None,
+        prompt_tokens=completion.prompt_tokens,
+        completion_tokens=completion.completion_tokens,
+        seconds=completion.seconds,
+        rate_limits=completion.rate_limits,
+    )
 
 
 def report(model: str, measurements: list[Measurement], limits: dict[str, str]) -> None:
     table = Table(title=f"Groq spike: {model}")
-    for header in ("Sample", "Decision", "Prompt", "Completion", "Seconds"):
+    for header in ("Sample", "Decision", "Correct", "Prompt", "Completion", "Seconds"):
         table.add_column(header)
     for item in measurements:
+        expected = item.sample.expected_fix
+        correct = "" if expected is None else ("yes" if item.fix_id == expected else "no")
         table.add_row(
-            item.sample,
+            item.sample.name,
             item.decision,
+            correct,
             str(item.prompt_tokens),
             str(item.completion_tokens),
             f"{item.seconds:.1f}",
         )
     console.print(table)
+    total = sum(item.prompt_tokens + item.completion_tokens for item in measurements)
+    console.print(f"Tokens used: {total:,}")
     average = sum(item.prompt_tokens + item.completion_tokens for item in measurements) / len(
         measurements
     )

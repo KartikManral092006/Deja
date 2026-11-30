@@ -37,6 +37,11 @@ class HelpDeskSimulator:
     def _issues(self, count: int) -> list[str]:
         weights = self._writer.issue_weights
         guaranteed = [fix_id for fix_id in weights for _ in range(MIN_HELP_REPEATS)]
+        if 0 < count < len(guaranteed):
+            raise ValueError(
+                f"help_ticket_count must be 0 or at least {len(guaranteed)} "
+                f"so every issue repeats at least {MIN_HELP_REPEATS} times"
+            )
         extra = self._rng.choices(
             tuple(weights), weights=tuple(weights.values()), k=max(0, count - len(guaranteed))
         )

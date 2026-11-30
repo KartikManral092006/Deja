@@ -23,7 +23,6 @@ from deja.generator.population import AccountPool
 from deja.generator.sampling import lognormal_amount, minutes, rounded
 from deja.generator.scripts import PriorContact
 from deja.generator.world import World
-from deja.support.catalogue import FIXES
 
 RENT_RANGE_INR = (12_000, 45_000)
 RENT_BALANCE_CAP = 0.8
@@ -189,7 +188,7 @@ class LookalikeStager:
             earliest=noticed_at + timedelta(days=RELOCATION_NOTICE_DAYS[0]),
             latest=noticed_at + timedelta(days=RELOCATION_NOTICE_DAYS[1]),
         )
-        fix_id = rng.choice(FIXES).fix_id
+        fix_id = rng.choice(tuple(self._writer.issue_weights))
         notice = DraftTicket(
             opened_at=noticed_at,
             account_id=account.account_id,

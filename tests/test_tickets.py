@@ -13,7 +13,7 @@ from deja.domain import (
 )
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import MIN_HELP_REPEATS, Split
-from deja.support.catalogue import FIXES_BY_ID
+from deja.generator.scripts import load_templates
 from tests.pairs import event_pairs, ticket_pairs
 
 PHONE_PATTERN = re.compile(r"\+\d{9,13}")
@@ -33,7 +33,7 @@ def test_every_issue_repeats_in_genuine_help_tickets(dataset: Dataset) -> None:
         for _, label in ticket_pairs(dataset)
         if label.scenario is Scenario.BASELINE and label.fix_id is not None
     )
-    assert set(fixes) == set(FIXES_BY_ID)
+    assert set(fixes) == set(load_templates().issues)
     assert min(fixes.values()) >= MIN_HELP_REPEATS
 
 

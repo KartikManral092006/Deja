@@ -5,7 +5,7 @@ import string
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import cache
 from importlib.resources import files
 from typing import Self
@@ -27,6 +27,7 @@ from deja.generator.timeline import IST
 from deja.support.catalogue import FIXES_BY_ID
 
 TEMPLATE_PACKAGE = "deja.generator.templates"
+PARAPHRASE_FILE = "paraphrases.json"
 
 HELP_SLOTS = frozenset({"amount", "payee", "day", "merchant", "country", "waited", "month"})
 STORY_SLOTS = frozenset(
@@ -162,8 +163,8 @@ class HelpFile(TemplateModel):
     @model_validator(mode="after")
     def _check(self) -> Self:
         fix_ids = [issue.fix_id for issue in self.issue]
-        if sorted(fix_ids) != sorted(FIXES_BY_ID):
-            raise ValueError("help templates must cover every fix exactly once")
+        if len(set(fix_ids)) != len(fix_ids):
+            raise ValueError("each help issue must resolve with a different fix")
         return self
 
 
@@ -182,9 +183,13 @@ class StoryFile(TemplateModel):
 def check_texts(texts: Mapping[Split, Sequence[str]], allowed: frozenset[str], owner: str) -> None:
     if set(texts) != set(Split):
         raise ValueError(f"{owner} must have texts for every split")
+    if not all(texts.values()):
+        raise ValueError(f"{owner} has an empty split")
+    check_slots(texts, allowed, owner)
+
+
+def check_slots(texts: Mapping[Split, Sequence[str]], allowed: frozenset[str], owner: str) -> None:
     for variants in texts.values():
-        if not variants:
-            raise ValueError(f"{owner} has an empty split")
         for text in variants:
             unknown = slot_names(text) - allowed
             if unknown:
@@ -202,6 +207,24 @@ def render(text: str, slots: dict[str, str]) -> str:
     return text.format_map(slots)
 
 
+class ParaphraseFile(TemplateModel):
+    model: str
+    generated_on: date
+    issues: dict[str, Texts] = Field(default_factory=dict)
+    claims: dict[Story, Texts] = Field(default_factory=dict)
+    changes: dict[Story, Texts] = Field(default_factory=dict)
+    references: Texts = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        for fix_id, texts in self.issues.items():
+            check_slots(texts, HELP_SLOTS, f"paraphrased issue {fix_id}")
+        for story, texts in (self.claims | self.changes).items():
+            check_slots(texts, STORY_SLOTS, f"paraphrased {story}")
+        check_slots(self.references, REFERENCE_SLOTS, "paraphrased references")
+        return self
+
+
 @dataclass(frozen=True, slots=True)
 class TemplateBank:
     issues: dict[str, IssueTemplates]
@@ -209,19 +232,58 @@ class TemplateBank:
     references: Texts
 
 
+def handwritten_templates() -> tuple[HelpFile, StoryFile]:
+    package = files(TEMPLATE_PACKAGE)
+    help_text = package.joinpath("help.toml").read_text(encoding="utf-8")
+    story_text = package.joinpath("stories.toml").read_text(encoding="utf-8")
+    return (
+        HelpFile.model_validate(tomllib.loads(help_text)),
+        StoryFile.model_validate(tomllib.loads(story_text)),
+    )
+
+
+def paraphrases() -> ParaphraseFile | None:
+    path = files(TEMPLATE_PACKAGE).joinpath(PARAPHRASE_FILE)
+    if not path.is_file():
+        return None
+    return ParaphraseFile.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def merged(base: Texts, extra: Mapping[Split, Sequence[str]] | None) -> Texts:
+    if not extra:
+        return base
+    return {
+        split: base[split] + tuple(text for text in extra.get(split, ()) if text not in base[split])
+        for split in Split
+    }
+
+
 @cache
 def load_templates() -> TemplateBank:
-    package = files(TEMPLATE_PACKAGE)
-    help_file = HelpFile.model_validate(
-        tomllib.loads(package.joinpath("help.toml").read_text(encoding="utf-8"))
-    )
-    story_file = StoryFile.model_validate(
-        tomllib.loads(package.joinpath("stories.toml").read_text(encoding="utf-8"))
-    )
+    help_file, story_file = handwritten_templates()
+    extra = paraphrases()
+    issue_extra = extra.issues if extra else {}
+    claim_extra = extra.claims if extra else {}
+    change_extra = extra.changes if extra else {}
+    reference_extra = extra.references if extra else {}
+    stories = {
+        entry.story: entry.model_copy(
+            update={
+                "claim": merged(entry.claim, claim_extra.get(entry.story)) if entry.claim else {},
+                "change": merged(entry.change, change_extra.get(entry.story)),
+            }
+        )
+        for entry in story_file.story
+    }
     return TemplateBank(
-        issues={issue.fix_id: issue for issue in help_file.issue},
-        stories={entry.story: entry for entry in story_file.story},
-        references=story_file.reference,
+        issues={
+            issue.fix_id: issue.model_copy(
+                update={"text": merged(issue.text, issue_extra.get(issue.fix_id))}
+            )
+            for issue in help_file.issue
+        },
+        stories=stories,
+        references=merged(story_file.reference, reference_extra),
     )
 
 

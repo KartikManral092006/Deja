@@ -1,0 +1,304 @@
+{
+  "model": "qwen/qwen3.8-27b",
+  "generated_on": "2026-11-30",
+  "issues": {
+    "raise_upi_dispute": {
+      "dev": [
+        "Hi, sent {amount} to {payee} via UPI on {day}. Money gone from my side but {payee} says no receipt. Pls check.",
+        "Good morning, I wish to report an issue. I transferred {amount} to {payee} on {day}. The amount was deducted from my account, yet {payee} has not received it. Kindly assist.",
+        "Namaste, I sent {amount} to {payee} on {day} via UPI. Paise gaye but {payee} ne kaha nothing arrived. Please check the transaction.",
+        "My UPI pay of {amount} on {day} shows debited but {payee} got nothing. Whats next?",
+        "Dear Sir/Madam, my UPI payment of {amount} on {day} is marked as debited. However, the receiver {payee} has not received the funds. Could you please advise on the next steps?",
+        "My UPI payment of {amount} on {day} is debited but {payee} never got it. Bhaiya, kya karna chahiye? Please guide me."
+      ],
+      "eval": [
+        "yo so {amount} got deducted from my account on {day} when i sent uci to {payee}. but they swear they got nothing? pls fix",
+        "hey, {amount} left my wallet on {day} for a transfer to {payee}. zero paise reached their side. its bugging me",
+        "dude, {amount} vanished from my acct on {day} trying to pay {payee}. they have no proof of receipt. need help",
+        "On the day of {day}, I attempted to transfer {amount} to {payee}. The money has certainly left my own account balance, yet the other party insists the transaction did not arrive. Could you please look into the logs to see where it got stuck? I am quite concerned about this mismatch.",
+        "On {day}, I paid {payee} the sum of {amount}. My bank statement shows the debit, but the payee has not received the credit. I would be grateful if you could trace this specific transaction to ensure the funds are not lost in the system."
+      ]
+    },
+    "trace_merchant_refund": {
+      "dev": [
+        "Returned item, {merchant} said refund ₹{amount} on {day}. Where is it??",
+        "I returned order, {merchant} confirm refund ₹{amount} on {day}. Paise kaha hain?"
+      ],
+      "eval": [
+        "yo so {merchant} said my {amount} refund for {day} went through but my balance is still ghosting me like",
+        "hi, {merchant} claims they processed the {amount} refund on {day} for me, but i checked my account and nothing is there yet",
+        "hey, regarding my {amount} refund from {merchant}, they told me it was done on {day} but i see zero credit in my account",
+        "to be perfectly clear, {merchant} has informed me multiple times that the {amount} refund was dispatched from their end on {day}, yet my account balance remains unchanged, which is quite confusing given their assurance",
+        "i must explain that despite {merchant} stating the {amount} refund left their systems on {day}, there is no corresponding entry in my account, as if the money simply vanished after their announcement",
+        "it seems there is a discrepancy, as {merchant} insists the {amount} refund was sent on {day}, but upon checking my records, i find no trace of the funds arriving as they promised"
+      ]
+    },
+    "enable_international_usage": {
+      "dev": [
+        "hey im in {country} card not working at all shops pls help",
+        "Dear Sir/Madam, I am currently travelling in {country} and experiencing repeated declines with my debit card at various retailers.",
+        "Hi, mere card ka issue hai {country} mein. Har shop mein decline ho raha hai, please check kijiye.",
+        "tried paying on a website in {country} and it failed, is my card blocked?",
+        "Good day. I attempted to make an online payment on a merchant site located in {country}, but the transaction was declined. Could you confirm if a geographic block is active?",
+        "Hey, maine {country} ke ek website pe payment try kiya lekin decline ho gaya. Kya card pe block lagaya hai?"
+      ],
+      "eval": [
+        "yo so i'm in {country} rn and my card just refuses to work?? like literally every purchase fails. im broke here with no cash so pls fix this asap",
+        "trapped in {country} and my payments are getting declined everywhere. i have zero cash on me so this is super stressful. can you guys help me get this sorted out fast?",
+        "hey, my card isn't working at all in {country}. every swipe or tap just fails. i'm out of cash and stuck, so please help me out here",
+        "It appears that whenever I attempt to make a transaction on a website located in {country} using my debit card, the system registers a failure, which is quite peculiar given that the same card functions without any issue whatsoever when I use it here in India, so I would appreciate some insight into why this discrepancy exists",
+        "I have noticed a pattern where my debit card is rejected every single time I try to pay a vendor in {country}, yet it works perfectly fine for domestic transactions in India, so I am writing to inquire about the specific reasons for this international payment block",
+        "My debit card fails consistently when I use it on {country} websites, even though it works correctly in India, so I am explaining this specific behavior to ask why the international access is being denied"
+      ]
+    },
+    "reupload_kyc_documents": {
+      "dev": [
+        "hii kyc pending {waited} days when done?",
+        "Dear Sir/Madam, I am writing to respectfully enquire about my KYC status which has remained pending for {waited} days. Kindly advise on the resolution.",
+        "hello, my kyc is stuck pending {waited} days. please fix it soon, i am waiting bahut time.",
+        "sent docs {waited} days ago app says under review",
+        "I would like to bring to your attention that I submitted my KYC documents {waited} days ago, yet the application continues to display 'under review'. I request your immediate assistance.",
+        "i sent my kyc papers {waited} days ago but app abhi bhi under review dikh raha hai. please update karo."
+      ],
+      "eval": [
+        "yo so i updated my kyc like {waited} days ago and its still the same. nothing changed??",
+        "hey, been {waited} days since i did the kyc update. status is just sitting there. weird right?",
+        "kyc update was {waited} days back. still no change in status. can you check what is up?",
+        "i am writing to inform you that my kyc status has remained in a pending state for exactly {waited} days. i am wondering if perhaps there was an issue with the documents i submitted, as the process seems to be stuck and i would appreciate some clarity on this matter.",
+        "to be quite honest, it is a little concerning that my kyc is still pending after {waited} days. my experience suggests that this should have resolved by now, so i am just asking if something went wrong with my documents because the status is not moving and i want to make sure everything is in order for my account.",
+        "i have waited {waited} days now. status is pending. did i send wrong docs? please check. my account is affected. fix it now."
+      ]
+    },
+    "reset_upi_pin": {
+      "dev": [
+        "just typed wrong upi pin thrice on {day} now its locked",
+        "I am sorry to trouble you. On {day}, I entered my UPI PIN incorrectly several times and it has now been locked.",
+        "bhaiya {day} ko galat upi pin daal diya kuch baar ab lock ho gaya hai",
+        "pin blocked after wrong tries how to unlock it plz tell",
+        "My UPI PIN has been blocked due to multiple incorrect attempts. Could you kindly guide me on how to unlock it?",
+        "upi pin block ho gaya galat attempts ke baad, kaise unlock karun please bata dijiye"
+      ],
+      "eval": [
+        "yo so my upi is acting up lol. it says pin attempts exceeded since {day} and i literally cant pay for anything rn. super stressed, idk what to do.",
+        "upi locked. pin attempts exceeded since {day}. no pay possible. fix pls.",
+        "hey i messed up my upi pin. i tried guessing it a few times and now its locked. can u help me get it working again? thx",
+        "forgot upi pin. guessed wrong. now locked. help get working. thanks."
+      ]
+    },
+    "resync_kyc_profile": {
+      "dev": [
+        "yo app updated {day} now it says error E-417 and just closes. pls fix fast i have work to do",
+        "bhai {day} ko update ke baad error E-417 aa raha hai aur app band ho jata hai. please check karo as soon as possible",
+        "post latest update i only see 'E-417: device not recognised' and cant login. urgent",
+        "Following the recent app update, I am encountering the message 'E-417: device not recognised' and am unable to log in. Kindly resolve this.",
+        "latest update ke baad sirf 'E-417: device not recognised' dikha raha hai aur login nahi ho pa raha. please help karo"
+      ],
+      "eval": [
+        "dude ur app bugged out with E-417 since {day}. i reinstalled it like 3 times but it still messes up",
+        "I must inform you that the application has been displaying error E-417 continuously since {day}. Having thoroughly reinstalled the software multiple times, I regret to report that no resolution has been achieved.",
+        "App showing E-417. Since {day}. Reinstall. No help.",
+        "omg the splash screen immediately turns into E-417 every single time. this only started after the update on {day}",
+        "Upon launch, the splash screen is immediately followed by the appearance of error code E-417. This specific malfunction commenced as a direct consequence of the system update applied on {day}.",
+        "E-417 after splash. Update on {day}. Issue now."
+      ]
+    },
+    "reset_email_bounce_flag": {
+      "dev": [
+        "hey {month} e-statement missing? all others there. pls check",
+        "Dear Sir, I am writing to respectfully inform you that my electronic statement for {month} has not been received, while the previous months are available.",
+        "bhai {month} ka e-statement nahi aaya, baaki sab mil rahe hain, please fix karo",
+        "urgent: need {month} statement for loan app. missing in app. help",
+        "Good day. I require the statement for {month} for a loan application, however, it is currently absent from the application. I would be grateful for your assistance.",
+        "mujhe {month} ka statement chahiye loan application ke liye, par app me nahi dikh raha, kripya bhejo"
+      ],
+      "eval": [
+        "yo, my {month} bill is missing from email and app. other months are there tho",
+        "sorry to bother but the {month} statement isn't showing up anywhere. email or app. all else is fine",
+        "hey where is the {month} paper? not in inbox. not in app. rest is ok",
+        "please generate the {month} statement, it failed to create for me",
+        "the system did not make the {month} report. can you send it? it is missing",
+        "no {month} statement made. send it please. it is not there"
+      ]
+    },
+    "explain_preauth_hold": {
+      "dev": [
+        "Respected Sir/Madam, I am writing to inform you that the AutoPay for {merchant} took ₹{amount} twice on {day}.",
+        "Bhaiya, AutoPay for {merchant} took ₹{amount} twice on {day}. Issue hai.",
+        "Dear Team, the {merchant} subscription got debited two times this month, ₹{amount} each, on {day}.",
+        "The {merchant} subscription got debited two times this month, ₹{amount} each, on {day}. Paise galat nikale."
+      ],
+      "eval": [
+        "yo so i got hit with two autopay debits of {amount} for {merchant} on {day} but i only have one sub??",
+        "why is there two autopay debits for {merchant} of {amount} on {day}? i just have one plan.",
+        "saw two {amount} debits from {merchant} autopay on {day} and i only have one thing on autopay.",
+        "i am writing to clarify a situation where i noticed a double charge from {merchant} autopay, specifically an amount of {amount} on {day} which occurred both times.",
+        "it appears that i have received a duplicate charge from {merchant} autopay, and the amount of {amount} was deducted on {day} and it seems to have happened both times.",
+        "i noticed that there is a double charge from {merchant} autopay, and the value is {amount} on {day} and i believe this happened both times."
+      ]
+    }
+  },
+  "claims": {
+    "relocation": {
+      "dev": [
+        "I am moving to {country} next week to start at {employer} and my Indian number will stop working after {day}.",
+        "I have to relocate to {country} next week for {employer} and my Indian number will stop working after {day}.",
+        "I will be shifting to {country} next week to join {employer} and my Indian number will stop working after {day}.",
+        "I found a job with {employer} in {country} so I'll be shifting there soon and my number here will be closed.",
+        "I got hired by {employer} in {country} so I'll be shifting there soon and my number here will be closed.",
+        "I have secured a role with {employer} in {country} so I'll be shifting there soon and my number here will be closed."
+      ],
+      "eval": [
+        "I'm moving to {country} to work at {employer}. My number dies on {day}.",
+        "I am writing to inform you that because I am relocating to {country} for a new position at {employer}, my current mobile number will go inactive after {day}, and I would like to explain the context here as I believe it is important for your records to understand that this is a permanent change due to my career progression.",
+        "I'm moving. {country}. {employer}. Number gone after {day}.",
+        "I'm starting at {employer} in {country} soon, so my Indian SIM is getting cut.",
+        "I will be joining {employer} in {country} shortly, so please note my Indian SIM will be disconnected, and I felt it necessary to clarify that this disconnection is a direct consequence of my upcoming relocation and not a voluntary cancellation on my part, as I am simply no longer in the network coverage area.",
+        "I join {employer} in {country}. Indian SIM off."
+      ]
+    },
+    "number_porting": {
+      "dev": [
+        "I am in the process of porting my mobile number to {operator} next week, and therefore I might not receive SMS for a few days.",
+        "I'm doing the porting of my mobile number to {operator} next week, so it may not receive SMS for a few days, please ignore the silence.",
+        "I am in the middle of switching my number to {operator} soon and the port can take a few days, so I may share a temporary number to ensure you reach me.",
+        "I am going to switch my number to {operator} soon and the port can take a few days, so I may share a temporary number for the meantime."
+      ],
+      "eval": [
+        "I just asked to move my number to {operator} and honestly my phone is probably gonna go deaf for texts during the whole process.",
+        "I am in the middle of porting to {operator} and until the transfer is completely finished, I will not be able to receive any SMS messages at all.",
+        "I switched to {operator}. Phone might not get messages.",
+        "I am porting my SIM over to {operator} and they told me my text messages are going to be down for a few days while the system updates.",
+        "I am moving SIM to {operator}. SMS will stop for some days. Wait for port."
+      ]
+    },
+    "family_helper": {
+      "eval": [
+        "I'm {age} and this app is honestly so confusing. My {relation}, {helper_name}, is gonna reach out to you about all my banking stuff, so just let them handle it.",
+        "I am {age} and I really struggle with the app interface. Please just talk to my {relation}, {helper_name}, who will contact you regarding my banking needs.",
+        "I'm {age} and the app is giving me a hard time. My {relation}, {helper_name}, will be the one contacting you for my banking needs, so wait for them.",
+        "I am getting old, {age} now, and frankly, the technology is quite daunting, so I have explicitly asked my {relation} {helper_name} to speak to the bank on my behalf.",
+        "I am getting old, {age} now, and to be quite precise, I am finding it difficult to manage independently, so I have asked my {relation} {helper_name} to speak to the bank on my behalf.",
+        "I am getting old, {age} now, and I must explain that I am not tech-savvy, so I have asked my {relation} {helper_name} to speak to the bank on my behalf."
+      ]
+    }
+  },
+  "changes": {
+    "relocation": {
+      "dev": [
+        "moved to {country} for {employer}. old num dead. plz update to {new_number}",
+        "Dear Sir/Madam, I have relocated to {country} to work at {employer}. My previous number is inactive. Please amend my records to {new_number}.",
+        "bhai, maine {country} me shift ho gaya {employer} ke liye. purana number band ho gaya. naya number {new_number} karo. thoda jaldi karo please.",
+        "ok {country} and {employer} sorted. change num to {new_number}",
+        "With respect, having established myself in {country} with {employer}, I request you to update my contact details to {new_number}.",
+        "ab main {country} me hoon {employer} pe. number change karo {new_number} par. dhanyavaad."
+      ],
+      "eval": [
+        "yo so i'm stuck in {country} at {employer} rn. my ind number is dead so pls switch to {new_number}",
+        "hey, im in {country} working with {employer}. ind number gone so use {new_number} instead",
+        "im at {employer} in {country}. old ind num not working. register {new_number} plz",
+        "As I have recently started my new position at {employer} here in {country}, I find that my previous SIM card has been deactivated. Therefore, I would greatly appreciate it if you could update my records to reflect {new_number} as my official mobile number.",
+        "You see, I joined {employer} in {country} quite some time ago. Consequently, my old SIM is no longer active. So, kindly make {new_number} my registered mobile number to avoid any confusion.",
+        "I am writing to inform you that since joining {employer} in {country}, my old SIM has been closed. Hence, please update my registered mobile number to {new_number} as per your procedures."
+      ]
+    },
+    "family_helper": {
+      "dev": [
+        "hey {helper_name} here. busy but need to update otp num. pls set to {new_number} for family bank acc. thx",
+        "{helper_name} type this. i handle bank stuff. change reg mob to {new_number}. otp should go here. kthxbye",
+        "quick msg. {helper_name} is helper. update phone to {new_number} for family acc. need otps here. ty",
+        "Respected Sir/Madam, this is {helper_name}. I manage the banking affairs for my family member. I would be most grateful if you could update the registered mobile number to {new_number} for OTP purposes.",
+        "Dear Support Team, my name is {helper_name}. I am writing to request a change in the contact details for my family's account. Please kindly register {new_number} as the new mobile number so that security alerts reach me.",
+        "Good day. This is {helper_name}, acting on behalf of the account holder in my family. May I kindly request you to update the registered mobile number to {new_number} to ensure I receive the OTPs?"
+      ],
+      "eval": [
+        "hey {helper_name} here. my fam guy cant use the app at all so plz put {new_number} as the registered number.",
+        "My name is {helper_name}. I am currently managing this account on behalf of my relative. Therefore, I would like to respectfully request that you update the mobile number associated with this account to {new_number}, pending verification if necessary.",
+        "Dear team, this is {helper_name}. Since I am handling the account for my relative who finds the process difficult, could you kindly change the mobile number on file to {new_number}? I am taking care of all their banking needs now.",
+        "Greetings, I am {helper_name}. I am acting as the point of contact for my relative's account. To ensure smooth communication and security, please update the mobile number to {new_number}."
+      ]
+    },
+    "number_porting": {
+      "dev": [
+        "i am porting to {operator} but no otps coming. pls register {new_number} temp",
+        "I am in the process of porting my number to {operator}. Unfortunately, I am not receiving any OTPs. Could you please register my temporary number {new_number} for the time being? Thank you.",
+        "mera number {operator} pe port ho raha hai but otps aa nahi rahe. please apne system me {new_number} ko temporary registered kar dijiye.",
+        "port to {operator} still active. sms dead. plz register {new_number} now",
+        "The porting to {operator} is still in progress, and my SMS service is not functioning. I would be grateful if you could kindly register {new_number} in the meantime. Thank you for your assistance.",
+        "porting to {operator} abhi chal raha hai aur SMS kaam nahi kar raha. please {new_number} ko registered kar dijiye abhi ke liye."
+      ],
+      "eval": [
+        "Yo, so {operator} is blocking porting, and my SMSes are just ghosting me rn. Can u just flip my registered mobile to the temp {new_number}?",
+        "I must explain the situation because it is quite peculiar. The porting process at {operator} has caused my SMS functionality to cease working, which is a problem. I am requesting that you update my registered mobile number to the temporary {new_number} so that I may continue receiving messages, as that is the only way to ensure continuity in communication.",
+        "Porting to {operator} broken. SMS dead. Change registered mobile to {new_number}. Please.",
+        "Ugh, still stuck waiting for the port to {operator} to finish like it's taking forever and the OTPs aren't coming. Pls just update the number to {new_number}.",
+        "I am still in the process of waiting for the port to {operator} to be completed, and I have not yet received the OTPs as expected. I kindly request that you update the number to {new_number} so that the verification process can proceed smoothly, as this is a necessary step for security.",
+        "Waiting for port to {operator}. Long wait. No OTPs coming. Update number to {new_number}."
+      ]
+    },
+    "lost_phone": {
+      "dev": [
+        "Lost phone at {place} yesterday. Pls change mob to {new_number} today. Need pay {reason}.",
+        "Phone lost at {place} yesterday. Please update mobile to {new_number} today as I need to pay {reason}."
+      ],
+      "eval": [
+        "yo, lost my phone near {place}. pls shift account to {new_number}, gona pay {reason} rn",
+        "hey, my mobile is missing from {place}. move my acc to {new_number} fast, gotta fix {reason}",
+        "phone gone from {place}. need to use {new_number} for my account, {reason} is due now",
+        "phone lost at {place}. register {new_number} please. {reason} due today",
+        "no phone since {place}. use {new_number}. pay {reason} today",
+        "lost phone {place}. new num {new_number}. {reason} pay today."
+      ]
+    },
+    "sim_damaged": {
+      "dev": [
+        "SIM dead. {operator} says wait 1 week. Too long. Change my no to {new_number}. Need OTPs for {reason}. Pls fix fast.",
+        "Good afternoon, I am having trouble with my mobile connection. The {operator} branch informed me that a replacement would take seven days, which is inconvenient. Could you kindly update my phone number to {new_number}? I require OTPs for {reason}. Thank you for your assistance.",
+        "Hello, my SIM not working. {operator} bol rahe hain ek hafta lagega. Bahut der hai. Please number change karo to {new_number}. Mujhe {reason} ke liye OTPs chahiye. Please process karo.",
+        "My SIM broke. {operator} slow. Took new no {new_number}. Register this plz.",
+        "Dear Sir/Madam, I regret to inform you that my current SIM card is damaged and the replacement process at {operator} is taking longer than expected. Consequently, I have acquired a new number, {new_number}. I request you to please register this number with my account. Sincerely.",
+        "Namaste, SIM kharab ho gaya. {operator} se turant nahi mil raha. Maine nayi number {new_number} li hai. Please isse register karo. Dhanyavad."
+      ],
+      "eval": [
+        "yo {operator} said my broken sim is gone 4 ever so i cant get a new one for days. plz change my number to {new_number} bc i gotta pay {reason} asap",
+        "I must clarify the situation regarding my communication device. The representative at {operator} informed me that the replacement process for my damaged SIM card will take several days, which is rather inconvenient. Consequently, could you please update my registered mobile number to {new_number}? This is imperative because I need to receive OTPs to settle {reason}.",
+        "sim broken. {operator} says wait days. too long. change mobile to {new_number}. must pay {reason}. please do now.",
+        "old sim totally dead and the {operator} store guys are useless. im using {new_number} now plz update my account so i can log in",
+        "To elaborate, my previous SIM card has ceased to function entirely, and the local {operator} branch has been unable to provide any meaningful assistance. At this moment, I am utilizing {new_number} as my primary contact device. It would be greatly appreciated if you could update my account records with this new number.",
+        "old sim dead. {operator} store no help. using {new_number} now. update account please."
+      ]
+    },
+    "phone_stolen": {
+      "dev": [
+        "hey phone got snatched near {place} last night. filed comp. pls move acct to {new_number}. thx",
+        "Dear Sir/Madam, I regret to inform you that my mobile device was taken from me near {place} last night. A police complaint has been lodged. I kindly request you to update my registered mobile number to {new_number}.",
+        "boss phone chori ho gayi thi {place} ke paas raat ko. FIR bhi kar diya. please number {new_number} pe shift kar do. thanks.",
+        "phone stole {place}. sim block. urgent! reg {new_number} now.",
+        "Respected Sir, my cellular phone was stolen at {place}. I have already blocked the SIM card. I am urgently requesting you to register {new_number} as my official mobile number for security purposes.",
+        "yaar phone {place} pe chori ho gaya. sim block kar diya hai. jaldi se {new_number} ko register kar do. urgent hai."
+      ],
+      "eval": [
+        "yo, my phone got snatched near {place} and i already filed the police report. pls change my reg number to {new_number} asap, thanks.",
+        "hey, phone stolen close to {place}. police stuff is done. update my number to {new_number} real quick please.",
+        "dude, my mobile gone near {place}. made the police complaint already. just switch my number to {new_number} right away.",
+        "I am writing to inform you that my mobile phone was unfortunately stolen in the vicinity of {place}. I have already lodged a formal police complaint. Therefore, I kindly request you to update the registered mobile number on my account to {new_number}, as I require it to process the payment for {reason}.",
+        "My phone was robbed near {place}. Police report done. Please change number to {new_number}. I need it for {reason} payment. Thanks."
+      ]
+    }
+  },
+  "references": {
+    "dev": [
+      "Already told team via {earlier_channel} on {earlier_day}. Pls check.",
+      "I have already informed your team regarding this matter over {earlier_channel} on {earlier_day}.",
+      "Bhai, maine pehle hi aapko {earlier_channel} par {earlier_day} ko bata diya tha.",
+      "Told your guy on {earlier_channel} {earlier_day}. This was expected.",
+      "As I communicated to your colleague over {earlier_channel} on {earlier_day}, this outcome was entirely expected.",
+      "Jaise maine {earlier_channel} par {earlier_day} ko aapke colleague ko kaha tha, yeh expected tha."
+    ],
+    "eval": [
+      "bro, {earlier_channel} person already got this, tried explaining all over {earlier_channel} on {earlier_day} but no luck",
+      "colleague already saw the notes, I tried to explain the whole thing via {earlier_channel} on {earlier_day} so please check",
+      "as I had previously outlined, I brought this matter to your attention via {earlier_channel} on {earlier_day} in great detail",
+      "I recall mentioning this specific issue when I was communicating with your support team over {earlier_channel} on {earlier_day}"
+    ]
+  }
+}

@@ -11,7 +11,7 @@ Deja runs the support, risk and case agents on one [Meko](https://mekodata.ai) m
 
 Built for **ContextCon: Remember Everything**, Theme 3 (fraud detection), borrowing from Theme 2 (support), Theme 7 (auditability) and Theme 8 (token efficiency).
 
-> **Status:** Phase 2 of 7. The synthetic world (event stream and support tickets) is finished and tested. The Meko memory layer, the agents, the analyst console and the evaluation come next.
+> **Status:** Phase 3 of 7. The synthetic world is finished and tested, and the Meko and Groq integrations are proven. The agents, the analyst console and the evaluation come next.
 
 ## Setup
 
@@ -23,6 +23,8 @@ make check
 ```
 
 `make check` runs the formatter check, the linter, strict type checking and the test suite.
+
+The agents and the scripts in `scripts/` call Meko and Groq. Copy `.env.example` to `.env` and add your own `MEKO_API_KEY` and `GROQ_API_KEY`. Generating datasets needs no keys.
 
 ## Generate a dataset
 
@@ -64,7 +66,7 @@ probe (failed logins) → plant a story (some campaigns) → ask support to chan
 | Control | Two campaigns with the same attack path, but each victim gets a different story, fresh details and fresh infrastructure. | Memory should **not** help here. If it does, something is leaking. |
 | Look-alike | Genuine customers who look like attacks: travelling, a lost phone followed by a new-device login, a new landlord paid a large rent, a customer on a mobile IP range an attacker used earlier, and a real relocation announced in advance. | Measures false alarms, including stale memory |
 
-**Help issues.** Five of the eight recurring issues have a written runbook, which will go into the knowledge base. The other three can only be solved by remembering how an earlier ticket was resolved.
+**Help issues.** Five of the eight recurring issues have a written runbook, which will go into the knowledge base. The other three have misleading symptoms: each one points to a plausible fix in the 11-fix catalogue that is wrong, and the real fix is only known from how an earlier ticket was resolved. In a check with Groq, an agent without memory chose the wrong fix every time.
 
 **Step-up checks are imperfect.** Each number-change request carries a pre-drawn result: attackers pass a step-up check 30% of the time (SIM swap, phished OTP), and genuine customers fail 15% of the time (a lost phone). Every system configuration therefore faces the same coin flips.
 
@@ -72,7 +74,7 @@ Every identifier uses the same format whether it belongs to an attacker or a cus
 
 **Known limitations**
 - 12–16% of events and about 45% of number-change requests are attacks, far above real-world rates. This keeps a small stream measurable. Results are reported per class (attacks stopped, genuine customers blocked), which does not depend on the mix.
-- Message wording comes from templates. A later phase rewords them with an LLM for more variety.
+- Messages come from 72 hand-written templates plus 188 rewordings by an LLM (Groq, `qwen/qwen3.8-27b`). Every rewording was checked automatically (same placeholders, no label words, no duplicates) and read by hand; 10 that changed the meaning were removed. Dev and eval rewordings use different customer personas.
 
 ## Project layout
 
@@ -81,10 +83,14 @@ src/deja/
 ├── domain.py          Accounts, events, tickets, labels and their validation rules
 ├── ground_truth.py    Victim grouping for the evaluator
 ├── cli.py             The deja command
+├── settings.py        Settings loaded from .env
 ├── support/           The bank's fix catalogue and runbooks
+├── meko/              Typed client for the Meko MCP server
+├── llm/               Groq client with rate-limit retries
 ├── generator/         Seeded synthetic world: population, baseline, help desk, campaigns,
 │   │                  look-alikes
-│   └── templates/     Message templates, with separate dev and eval wordings
+│   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
 └── storage/           JSONL dataset files
+scripts/               Meko and Groq checks, and the template rewording tool
 tests/                 Invariant tests run across several seeds
 ```

@@ -7,7 +7,6 @@ from typing import Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from deja.domain import LookalikeKind
-from deja.support.catalogue import FIXES
 
 MIN_HELP_REPEATS = 2
 
@@ -57,11 +56,5 @@ class GeneratorConfig(BaseModel):
             raise ValueError(
                 f"{self.reserved_accounts} accounts are needed for victims and look-alikes, "
                 f"but account_count is {self.account_count}"
-            )
-        minimum_tickets = MIN_HELP_REPEATS * len(FIXES)
-        if 0 < self.help_ticket_count < minimum_tickets:
-            raise ValueError(
-                f"help_ticket_count must be 0 or at least {minimum_tickets} "
-                f"so every issue repeats at least {MIN_HELP_REPEATS} times"
             )
         return self

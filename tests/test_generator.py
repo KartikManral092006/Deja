@@ -246,6 +246,6 @@ def test_config_rejects_inverted_victim_bounds() -> None:
         GeneratorConfig(min_victims=6, max_victims=4)
 
 
-def test_config_rejects_too_few_help_tickets_to_repeat() -> None:
-    with pytest.raises(ValidationError, match="help_ticket_count"):
-        GeneratorConfig(help_ticket_count=5)
+def test_generation_rejects_too_few_help_tickets_to_repeat() -> None:
+    with pytest.raises(ValueError, match="help_ticket_count"):
+        generate_dataset(GeneratorConfig(help_ticket_count=5))
