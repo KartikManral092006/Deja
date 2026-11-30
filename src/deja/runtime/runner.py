@@ -9,13 +9,14 @@ from itertools import count
 from deja.agents.decisions import HelpAction, HelpDecision
 from deja.agents.desk import SupportDesk
 from deja.agents.risk import RiskAgent
+from deja.agents.support import Proposal
 from deja.agents.watchlist import Watchlist
 from deja.domain import Event, KillChainStage, SupportRequest, Ticket
 from deja.generator.dataset import Dataset
 from deja.memory.service import Memory
 from deja.runtime.analyst import Analyst, moment
 from deja.runtime.environment import POST_CHANGE_STAGES, ChangePath, Environment
-from deja.runtime.log import CaseRecord, EventRecord, RunLog, TicketRecord
+from deja.runtime.log import CaseRecord, EventRecord, RecalledMemory, RunLog, TicketRecord
 from deja.support.catalogue import FIXES_BY_ID
 
 REPORT_DELAY = timedelta(hours=6)
@@ -108,7 +109,7 @@ class Runner:
                 prompt_tokens=completion.prompt_tokens if completion else 0,
                 completion_tokens=completion.completion_tokens if completion else 0,
                 cached=completion.cached if completion else False,
-                memories=tuple(hit.memory_id for hit in handling.proposal.memories),
+                memories=recalled(handling.proposal),
                 gate_reasons=handling.gate_reasons,
             )
         )
@@ -197,3 +198,16 @@ class Runner:
             cases=tuple(self._case_records),
             backend_calls=backend_calls,
         )
+
+
+def recalled(proposal: Proposal) -> tuple[RecalledMemory, ...]:
+    citations = proposal.decision.cited_memories
+    return tuple(
+        RecalledMemory(
+            memory_id=hit.memory_id,
+            pack=hit.pack,
+            trust=hit.trust,
+            cited=any(hit.memory_id in citation for citation in citations),
+        )
+        for hit in proposal.memories
+    )

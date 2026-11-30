@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 
 import pytest
@@ -22,12 +23,20 @@ from deja.runtime.log import RunLog
 from deja.runtime.metrics import score
 from deja.runtime.runner import Runner
 from deja.runtime.session import run_path
-from tests.fakes import FakeLanguageModel
+from tests.fakes import FakeLanguageModel, approve_everything
+
+MEMORY_LINE = re.compile(r"^- \[(mem_\d+) · (\w+)\]", re.MULTILINE)
 
 
 @pytest.fixture(scope="module")
 def small_dataset() -> Dataset:
     return generate_dataset(GeneratorConfig(seed=5))
+
+
+def cite_first_memory(system: str, user: str) -> dict[str, object]:
+    first = MEMORY_LINE.search(user)
+    citations = [f"{first.group(1)} · {first.group(2)}"] if first else []
+    return approve_everything(system, user) | {"cited_memories": citations}
 
 
 def run_config(
@@ -116,10 +125,13 @@ def test_support_agents_ask_for_short_deterministic_replies(small_dataset: Datas
 def test_config_c_reads_one_unlabelled_pack(small_dataset: Dataset) -> None:
     backend = LocalBackend()
     model = FakeLanguageModel()
-    run_config(small_dataset, ConfigName.C, model, backend)
+    log = run_config(small_dataset, ConfigName.C, model, backend)
     assert backend.records(Pack.SHARED)
     assert not backend.records(Pack.INTAKE)
     assert not any("· claim]" in user for _, user in model.prompts)
+    recalled = [memory for record in log.tickets for memory in record.memories]
+    assert recalled
+    assert all(memory.pack is Pack.SHARED and memory.trust is None for memory in recalled)
 
 
 def test_config_d_quarantines_transcripts_and_holds_through_the_gate(
@@ -129,15 +141,28 @@ def test_config_d_quarantines_transcripts_and_holds_through_the_gate(
     model = FakeLanguageModel()
     log = run_config(small_dataset, ConfigName.D, model, backend)
     assert backend.records(Pack.TRANSCRIPTS)
-    recalled = {memory_id for record in log.tickets for memory_id in record.memories}
+    recalled = [memory for record in log.tickets for memory in record.memories]
     assert recalled
-    assert all(backend.pack_of(memory_id) is not Pack.TRANSCRIPTS for memory_id in recalled)
+    assert all(memory.pack is not Pack.TRANSCRIPTS for memory in recalled)
     gated = [record for record in log.tickets if record.gate_reasons]
     assert gated
     assert all(record.final_action == "hold" for record in gated)
     card = score(log, small_dataset)
     assert card.cases_confirmed > 0
     assert card.backend_calls["memory_add"] > 0
+
+
+def test_run_log_records_the_pack_trust_and_citation_of_each_recalled_memory(
+    small_dataset: Dataset,
+) -> None:
+    backend = LocalBackend()
+    log = run_config(small_dataset, ConfigName.D, FakeLanguageModel(cite_first_memory), backend)
+    remembered = [record.memories for record in log.tickets if record.memories]
+    assert remembered
+    for memories in remembered:
+        assert all(memory.pack is backend.pack_of(memory.memory_id) for memory in memories)
+        assert all(memory.trust is not None for memory in memories)
+        assert [memory.cited for memory in memories] == [True] + [False] * (len(memories) - 1)
 
 
 def test_config_d_stops_more_attacks_than_c_with_the_same_model(small_dataset: Dataset) -> None:

@@ -4,7 +4,15 @@ from pydantic import AwareDatetime, Field
 
 from deja.agents.risk import RiskAction
 from deja.domain import Record
+from deja.memory.records import Pack, Trust
 from deja.runtime.environment import ChangePath
+
+
+class RecalledMemory(Record):
+    memory_id: str
+    pack: Pack
+    trust: Trust | None = None
+    cited: bool = False
 
 
 class TicketRecord(Record):
@@ -18,7 +26,7 @@ class TicketRecord(Record):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached: bool = False
-    memories: tuple[str, ...] = ()
+    memories: tuple[RecalledMemory, ...] = ()
     gate_reasons: tuple[str, ...] = ()
 
 
