@@ -61,7 +61,7 @@ uv run deja compare --seed 7
 | A | Scripted policy: runbook keyword matching and a step-up check for every number change |
 | B | LLM support agents without memory |
 | C | LLM agents sharing one memory. Conversations are stored the default way, so customer statements become unattributed memories |
-| D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed patterns), recall scoped by account, and a code gate |
+| D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed scam signatures), recall scoped by account, each confirmed signature shown with the exact numbers, devices, IP ranges or payees it shares with the request, and a code gate |
 
 In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team. Configurations B to D call Groq and ask for `--yes` first. Answers are cached in `.cache/llm`, so a rerun costs nothing.
 

@@ -38,20 +38,26 @@ class Analyst:
             if event.event_type is EventType.PAYEE_ADDED and event.payee_id is not None
         )
         numbers: set[str] = set()
-        lines = [f"Analyst-confirmed account takeover attempt on {account_id}."]
+        details: list[str] = []
         if change is not None:
-            lines.append(describe_change(change, account))
             numbers |= {number for number in (change.new_number,) if number is not None}
             if change.caller_number and change.caller_number != account.registered_number:
                 numbers.add(change.caller_number)
+        if numbers:
+            details.append(f"numbers {', '.join(sorted(numbers))}")
+        if devices:
+            details.append(f"devices never used by the account {', '.join(sorted(devices))}")
+        if networks:
+            details.append(f"IP ranges {', '.join(f'{prefix}.' for prefix in sorted(networks))}")
+        if payees:
+            details.append(f"new payees {', '.join(sorted(payees))}")
+        lines = [
+            f"Confirmed scam signature on {account_id}: {'; '.join(details) or 'no indicators'}."
+        ]
+        if change is not None:
+            lines.append(describe_change(change, account))
         if prior is not None:
             lines.append(f'Earlier, over {prior.channel.value}, they said: "{prior.message}"')
-        if devices:
-            lines.append(f"Devices the account had never used: {', '.join(sorted(devices))}.")
-        if networks:
-            lines.append(f"IP ranges: {', '.join(sorted(networks))}.")
-        if payees:
-            lines.append(f"New payees: {', '.join(sorted(payees))}.")
         return CaseReport(
             account_id=account_id,
             source=change.ticket_id if change is not None else account_id,
@@ -72,8 +78,8 @@ def describe_change(change: Ticket, account: Account) -> str:
     else:
         contact = f"chatting from device {change.device_id} in {change.city}"
     return (
-        f"The caller asked {change.channel.value} support to change the registered number to "
-        f'{change.new_number}, {contact}. They said: "{change.message}"'
+        f"The caller asked {change.channel.value} support to change the registered number, "
+        f'{contact}. Their words: "{change.message}"'
     )
 
 

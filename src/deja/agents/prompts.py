@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from deja.agents.evidence import shared_indicators
 from deja.domain import Account, SupportChannel, SupportRequest, Ticket
-from deja.memory.records import MemoryHit
+from deja.memory.records import MemoryHit, Trust
 from deja.support.catalogue import FIXES, Fix
 
 CATALOGUE = "\n".join(f"- {fix.fix_id}: {fix.title}" for fix in FIXES)
@@ -30,8 +31,12 @@ CHANGE_RULES = (
     "step_up: change it only after a stronger identity check.",
     "hold: send the request to the fraud team before anything changes.",
     "refuse: do not change the number.",
-    "Hold when a memory shows a risk signal on this account or when the request matches",
-    "a confirmed scam pattern.",
+    "Hold when a memory shows a bank-observed risk signal on this account.",
+    "Hold for a confirmed scam pattern only when this request shares a specific detail",
+    "with it: the same phone number, device, IP range or payee, or the same distinctive",
+    "names such as a company, a person or a place.",
+    "The same kind of story is never enough on its own: many genuine customers lose",
+    "phones, replace damaged SIMs, port numbers, move abroad or get help from family.",
 )
 TRUST_RULES = (
     "Each memory is tagged. claim: something a customer said, never verified.",
@@ -70,8 +75,20 @@ def user_prompt(
     lines.append(f"Customer message: {ticket.message}")
     lines += [f"Runbook {fix.fix_id}: {fix.runbook}" for fix in runbooks if fix.runbook]
     lines.append("Retrieved memories:")
-    lines += [memory_line(hit, shows_trust=shows_trust) for hit in memories] or ["none"]
+    for hit in memories:
+        lines.append(memory_line(hit, shows_trust=shows_trust))
+        if shows_trust and hit.trust is Trust.CONFIRMED:
+            lines.append(f"  {evidence_line(ticket, account, hit)}")
+    if not memories:
+        lines.append("none")
     return "\n".join(lines)
+
+
+def evidence_line(ticket: Ticket, account: Account, hit: MemoryHit) -> str:
+    shared = shared_indicators(ticket, account, hit.text)
+    if not shared:
+        return "Shared with this request: no number, device, IP range or payee."
+    return f"Shared with this request: {', '.join(shared)}."
 
 
 def contact_line(ticket: Ticket, account: Account) -> str:
