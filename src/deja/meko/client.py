@@ -32,6 +32,10 @@ class DatapackSummary(MekoRecord):
     datapack_name: str
 
 
+class CreatedDatapack(MekoRecord):
+    datapack_id: str
+
+
 DATAPACK_LIST = TypeAdapter(list[DatapackSummary])
 REQUEST_TIMEOUT = httpx2.Timeout(30.0, read=300.0)
 
@@ -103,7 +107,8 @@ class MekoClient:
 
     async def create_datapack(self, name: str, conversation_id: str) -> DatapackSummary:
         payload = await self.call("datapack_create", name=name, conversation_id=conversation_id)
-        return DatapackSummary.model_validate(payload)
+        created = CreatedDatapack.model_validate(payload)
+        return DatapackSummary(datapack_id=created.datapack_id, datapack_name=name)
 
     async def delete_datapack(self, datapack_id: str, conversation_id: str) -> None:
         await self.call("datapack_delete", datapack_id=datapack_id, conversation_id=conversation_id)
