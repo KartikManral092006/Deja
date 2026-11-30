@@ -13,7 +13,7 @@ from deja.cli import app
 from deja.configs import ConfigName, MissingComponentError, build_system
 from deja.domain import KillChainStage, Scenario, SupportRequest
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
-from deja.generator.config import Split
+from deja.generator.config import Split, WorldSize
 from deja.llm.base import Message
 from deja.llm.cache import CachedLanguageModel
 from deja.memory.layout import TRUST_SPLIT
@@ -293,6 +293,27 @@ def test_run_paths_separate_models_and_share_the_scripted_baseline() -> None:
     assert local == Path("runs/qwen3-4b-instruct/D-dev-seed-7.json")
     assert hosted == Path("runs/qwen-qwen3-8-27b/D-dev-seed-7.json")
     assert scripted == Path("runs/scripted/A-dev-seed-7.json")
+
+
+def test_tiny_world_runs_never_share_a_log_with_full_ones() -> None:
+    tiny = run_path(
+        Path("runs"), ConfigName.D, Split.DEV, 7, "qwen3:4b-instruct", world=WorldSize.TINY
+    )
+    assert tiny == Path("runs/qwen3-4b-instruct/D-dev-seed-7-tiny.json")
+
+
+def test_cli_runs_and_compares_a_tiny_world_apart_from_the_full_one(tmp_path: Path) -> None:
+    runner = CliRunner()
+    arguments = ["--config", "A", "--seed", "0", "--world", "tiny", "--out", str(tmp_path)]
+    result = runner.invoke(app, ["run", *arguments])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "scripted" / "A-dev-seed-0-tiny.json").is_file()
+    tiny = runner.invoke(
+        app, ["compare", "--seed", "0", "--world", "tiny", "--runs", str(tmp_path)]
+    )
+    assert tiny.exit_code == 0, tiny.output
+    full = runner.invoke(app, ["compare", "--seed", "0", "--runs", str(tmp_path)])
+    assert full.exit_code == 1
 
 
 def test_meko_runs_get_their_own_folder_only_when_they_use_memory() -> None:

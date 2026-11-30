@@ -10,8 +10,8 @@ from rich.console import Console
 from rich.table import Table
 
 from deja.configs import ConfigName
-from deja.generator import Dataset, GeneratorConfig, generate_dataset
-from deja.generator.config import Split
+from deja.generator import Dataset, generate_dataset
+from deja.generator.config import Split, WorldSize
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
 from deja.meko.client import MekoError
 from deja.runtime.log import RunLog
@@ -27,6 +27,11 @@ app = typer.Typer(
 )
 console = Console()
 
+WorldOption = Annotated[
+    WorldSize,
+    typer.Option(help="World size: full, or tiny (about 10 tickets) for cheap smoke tests."),
+]
+
 
 @app.command()
 def generate(
@@ -34,14 +39,16 @@ def generate(
     split: Annotated[
         Split, typer.Option(help="Template set: dev for building, eval for final results.")
     ] = Split.DEV,
+    world: WorldOption = WorldSize.FULL,
     out: Annotated[
-        Path | None, typer.Option(help="Output directory. Defaults to data/<split>-seed-<seed>.")
+        Path | None,
+        typer.Option(help="Output directory. Defaults to data/<split>-seed-<seed>[-tiny]."),
     ] = None,
     overwrite: Annotated[bool, typer.Option(help="Replace an existing dataset.")] = False,
 ) -> None:
     """Generate a synthetic event stream and support tickets with ground-truth labels."""
-    directory = out if out is not None else Path("data") / f"{split.value}-seed-{seed}"
-    dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    directory = out or Path("data") / f"{split.value}-seed-{seed}{world.suffix}"
+    dataset = generate_dataset(world.config(seed, split))
     try:
         write_dataset(dataset, directory, overwrite=overwrite)
     except FileExistsError as error:
@@ -73,6 +80,7 @@ def run(
     *,
     seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
     split: Annotated[Split, typer.Option(help="Template set to generate.")] = Split.DEV,
+    world: WorldOption = WorldSize.FULL,
     out: Annotated[Path, typer.Option(help="Directory for run logs.")] = Path("runs"),
     provider: Annotated[
         Provider | None,
@@ -91,7 +99,7 @@ def run(
     ] = False,
 ) -> None:
     """Run one configuration over a generated dataset and score it."""
-    dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    dataset = generate_dataset(world.config(seed, split))
     settings = Settings()
     chosen = provider or settings.llm_provider
     costs = quota_costs(config, dataset, chosen, backend)
@@ -110,7 +118,8 @@ def run(
     except (MekoError, MissingSettingError) as error:
         console.print(f"[red]{error}[/red]")
         raise typer.Exit(code=1) from error
-    path = run_path(out, config, split, seed, settings.endpoint(chosen).model, backend=backend)
+    model = settings.endpoint(chosen).model
+    path = run_path(out, config, split, seed, model, backend=backend, world=world)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(log.model_dump_json(indent=2) + "\n")
     console.print(f"Configuration {config.value}: {config.description}. Log: [bold]{path}[/bold]")
@@ -142,10 +151,12 @@ def quota_costs(
 
 @app.command()
 def compare(
+    *,
     seed: Annotated[
         list[int] | None, typer.Option(help="Dataset seed. Repeat it to pool several seeds.")
     ] = None,
     split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
+    world: WorldOption = WorldSize.FULL,
     runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
     provider: Annotated[
         Provider | None, typer.Option(help="Compare runs made with this provider's model.")
@@ -157,13 +168,12 @@ def compare(
     """Compare every configuration that has been run on one or more datasets."""
     seeds = sorted(set(seed or [0]))
     model = Settings().endpoint(provider).model
-    datasets = {
-        value: generate_dataset(GeneratorConfig(seed=value, split=split)) for value in seeds
-    }
+    datasets = {value: generate_dataset(world.config(value, split)) for value in seeds}
     cards: list[Scorecard] = []
     for config in ConfigName:
         paths = {
-            value: run_path(runs, config, split, value, model, backend=backend) for value in seeds
+            value: run_path(runs, config, split, value, model, backend=backend, world=world)
+            for value in seeds
         }
         missing = [str(value) for value, path in paths.items() if not path.is_file()]
         if len(missing) == len(seeds):

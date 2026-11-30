@@ -7,7 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from deja.configs import ConfigName, build_system
-from deja.generator.config import Split
+from deja.generator.config import Split, WorldSize
 from deja.generator.dataset import Dataset
 from deja.llm.base import LanguageModel
 from deja.llm.cache import CachedLanguageModel
@@ -59,6 +59,7 @@ def run_path(
     model: str,
     *,
     backend: BackendName = BackendName.LOCAL,
+    world: WorldSize = WorldSize.FULL,
 ) -> Path:
     if not config.uses_model:
         folder = SCRIPTED_DIRECTORY
@@ -66,7 +67,7 @@ def run_path(
         folder = model_slug(model) + MEKO_SUFFIX
     else:
         folder = model_slug(model)
-    return directory / folder / f"{config.value}-{split.value}-seed-{seed}.json"
+    return directory / folder / f"{config.value}-{split.value}-seed-{seed}{world.suffix}.json"
 
 
 def model_slug(model: str) -> str:

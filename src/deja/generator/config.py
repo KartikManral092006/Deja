@@ -58,3 +58,29 @@ class GeneratorConfig(BaseModel):
                 f"but account_count is {self.account_count}"
             )
         return self
+
+
+class WorldSize(StrEnum):
+    FULL = "full"
+    TINY = "tiny"
+
+    @property
+    def suffix(self) -> str:
+        return "" if self is WorldSize.FULL else f"-{self.value}"
+
+    def config(self, seed: int, split: Split) -> GeneratorConfig:
+        if self is WorldSize.FULL:
+            return GeneratorConfig(seed=seed, split=split)
+        return GeneratorConfig(
+            seed=seed,
+            split=split,
+            duration_days=14,
+            account_count=60,
+            help_ticket_count=0,
+            genuine_change_count=2,
+            campaign_count=1,
+            control_campaign_count=0,
+            min_victims=2,
+            max_victims=3,
+            lookalikes_per_kind=1,
+        )

@@ -87,9 +87,12 @@ A configuration is left out unless it has a run for every seed. Takeovers depend
 C, D and the ablation keep their memory in a local stand-in by default. Add `--backend meko` to keep it in Meko instead (`MEKO_API_KEY` must be set in `.env`):
 
 ```bash
+uv run deja run --config D --world tiny --seed 0 --backend meko --yes
 uv run deja run --config D --seed 7 --backend meko --yes
 uv run deja compare --seed 7 --backend meko
 ```
+
+Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) builds 14 days with one campaign of 2–3 victims, two genuine number changes and one look-alike of each kind: 7–11 tickets, so a D run on Meko costs about 25 searches instead of about 310. Tiny-world logs end in `-tiny.json` and are never mixed with full-world results.
 
 - **Fresh datapacks for each run.** Every run creates its own datapacks, one per memory pack (four for D, one for C), so no run reads another's memory. They are deleted when the run ends, even if it fails. Pass `--keep-datapacks` to keep them for inspection in the Meko UI; their ids are printed and saved in the run log.
 - **Lifetime quota.** Meko's Free tier allows 1,000 memory searches and 1,000 conversation messages per account, ever. One D run on one seed uses about 310 searches and 150 conversation messages. The command shows the exact counts and only runs with `--yes`.

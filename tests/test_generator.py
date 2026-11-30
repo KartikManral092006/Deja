@@ -20,9 +20,11 @@ from deja.domain import (
     network_prefix,
 )
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
+from deja.generator.config import Split, WorldSize
 from deja.ground_truth import linked_victims, victims_by_campaign
 from tests.pairs import event_pairs, ticket_pairs
 
+TINY_TICKET_LIMIT = 15
 DEVICE_PATTERN = re.compile(r"dev-[0-9a-f]{12}")
 PAYEE_PATTERN = re.compile(r"[a-z]+\.[a-z]+\d{1,3}@[a-z]+")
 GROUND_TRUTH_FIELDS = (set(Label.model_fields) | set(TicketLabel.model_fields)) - {
@@ -82,6 +84,17 @@ def test_every_record_stays_inside_the_window_across_seeds(seed: int) -> None:
     moments += [ticket.opened_at for ticket in dataset.tickets]
     assert config.start <= min(moments)
     assert max(moments) < config.end
+
+
+@pytest.mark.parametrize("split", list(Split))
+@pytest.mark.parametrize("seed", range(5))
+def test_tiny_worlds_are_small_and_still_hold_whole_attacks(seed: int, split: Split) -> None:
+    dataset = generate_dataset(WorldSize.TINY.config(seed, split))
+    trails = attack_trails(dataset).values()
+    assert len(dataset.tickets) <= TINY_TICKET_LIMIT
+    assert 2 <= len(trails) <= 3
+    for trail in trails:
+        assert ALWAYS_PRESENT_STAGES.issubset(stage for _, stage in trail)
 
 
 def test_event_ids_follow_stream_order(dataset: Dataset) -> None:

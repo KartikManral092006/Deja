@@ -5,15 +5,18 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from deja.cli import app
+from deja.generator.config import Split, WorldSize
 from deja.storage.jsonl import (
     EVENT_LABELS_FILE,
     EVENTS_FILE,
     MANIFEST_FILE,
     TICKET_LABELS_FILE,
     TICKETS_FILE,
+    read_dataset,
 )
 
 runner = CliRunner()
+TINY_TICKET_LIMIT = 15
 DATASET_FILES = (EVENTS_FILE, TICKETS_FILE, EVENT_LABELS_FILE, TICKET_LABELS_FILE, MANIFEST_FILE)
 
 
@@ -35,6 +38,15 @@ def test_generate_accepts_the_eval_split(tmp_path: Path) -> None:
     result = runner.invoke(app, ["generate", "--seed", "3", "--split", "eval", "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert '"split": "eval"' in (out / MANIFEST_FILE).read_text()
+
+
+def test_generate_writes_a_tiny_world_on_request(tmp_path: Path) -> None:
+    out = tmp_path / "dev-seed-3-tiny"
+    result = runner.invoke(app, ["generate", "--seed", "3", "--world", "tiny", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    manifest = read_dataset(out)
+    assert manifest.config == WorldSize.TINY.config(3, Split.DEV)
+    assert len(manifest.tickets) <= TINY_TICKET_LIMIT
 
 
 def test_generate_refuses_to_overwrite_without_the_flag(tmp_path: Path) -> None:
