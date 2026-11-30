@@ -23,15 +23,15 @@ from deja.generator.paraphrase import (
 )
 from deja.generator.scripts import PARAPHRASE_FILE
 from deja.llm.base import Message
-from deja.llm.groq import GroqClient
-from deja.settings import Settings
+from deja.llm.chat import ChatClient
+from deja.settings import Provider, Settings
 
 console = Console()
 OUTPUT = Path(__file__).resolve().parents[1] / "src/deja/generator/templates" / PARAPHRASE_FILE
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
-async def paraphrase(client: GroqClient, groups: list[Group]) -> Outcome:
+async def paraphrase(client: ChatClient, groups: list[Group]) -> Outcome:
     outcome = Outcome()
     seen = existing_texts()
     for group in groups:
@@ -67,22 +67,27 @@ async def paraphrase(client: GroqClient, groups: list[Group]) -> Outcome:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Reword message templates with Groq.")
+    parser = argparse.ArgumentParser(description="Reword message templates with a language model.")
     parser.add_argument("--overwrite", action="store_true", help="Replace an existing file.")
+    parser.add_argument(
+        "--provider",
+        type=Provider,
+        choices=list(Provider),
+        default=Provider.GROQ,
+        help="Model provider used for rewording.",
+    )
     arguments = parser.parse_args()
     if OUTPUT.exists() and not arguments.overwrite:
         console.print(f"[red]{OUTPUT} exists.[/red] Pass --overwrite to replace it.")
         return 1
 
-    return asyncio.run(reword())
+    return asyncio.run(reword(arguments.provider))
 
 
-async def reword() -> int:
+async def reword(provider: Provider) -> int:
     settings = Settings()
     groups = collect_groups()
-    async with GroqClient(
-        settings.groq_base_url, settings.secret("groq_api_key"), settings.groq_model
-    ) as client:
+    async with ChatClient.for_endpoint(settings.endpoint(provider)) as client:
         if client.model not in await client.available_models():
             console.print(f"[red]{client.model} is not offered by Groq.[/red]")
             return 1

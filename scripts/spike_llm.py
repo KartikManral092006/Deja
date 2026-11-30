@@ -13,8 +13,8 @@ from rich.table import Table
 from deja.domain import Account, KillChainStage, LookalikeKind, Scenario, SupportRequest, Ticket
 from deja.generator import GeneratorConfig, generate_dataset
 from deja.llm.base import Message
-from deja.llm.groq import GroqClient
-from deja.settings import Settings
+from deja.llm.chat import ChatClient
+from deja.settings import Provider, Settings
 from deja.support.catalogue import FIXES, FIXES_BY_ID
 
 console = Console()
@@ -162,21 +162,26 @@ def user_prompt(sample: Sample, accounts: dict[str, Account]) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Measure Groq tokens and decisions.")
+    parser = argparse.ArgumentParser(description="Measure model tokens and decisions.")
     parser.add_argument(
         "--undocumented",
         action="store_true",
         help="Check memory-only help issues with and without a resolution memory.",
     )
+    parser.add_argument(
+        "--provider",
+        type=Provider,
+        choices=list(Provider),
+        default=None,
+        help="Model provider: local or groq. Defaults to LLM_PROVIDER in .env.",
+    )
     arguments = parser.parse_args()
-    return asyncio.run(measure(undocumented=arguments.undocumented))
+    return asyncio.run(measure(undocumented=arguments.undocumented, provider=arguments.provider))
 
 
-async def measure(*, undocumented: bool) -> int:
+async def measure(*, undocumented: bool, provider: Provider | None) -> int:
     settings = Settings()
-    async with GroqClient(
-        settings.groq_base_url, settings.secret("groq_api_key"), settings.groq_model
-    ) as client:
+    async with ChatClient.for_endpoint(settings.endpoint(provider)) as client:
         model_ids = await client.available_models()
         if client.model not in model_ids:
             console.print(f"[red]{client.model} is not offered.[/red] Available models:")
@@ -195,7 +200,7 @@ async def measure(*, undocumented: bool) -> int:
     return 0
 
 
-async def ask(client: GroqClient, sample: Sample, accounts: dict[str, Account]) -> Measurement:
+async def ask(client: ChatClient, sample: Sample, accounts: dict[str, Account]) -> Measurement:
     completion = await client.complete(
         [Message("system", SYSTEM_PROMPT), Message("user", user_prompt(sample, accounts))]
     )
@@ -213,7 +218,7 @@ async def ask(client: GroqClient, sample: Sample, accounts: dict[str, Account]) 
 
 
 def report(model: str, measurements: list[Measurement], limits: dict[str, str]) -> None:
-    table = Table(title=f"Groq spike: {model}")
+    table = Table(title=f"Model spike: {model}")
     for header in ("Sample", "Decision", "Correct", "Prompt", "Completion", "Seconds"):
         table.add_column(header)
     for item in measurements:

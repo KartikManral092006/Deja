@@ -64,6 +64,25 @@ def test_parse_decision_drops_a_fix_when_escalating() -> None:
     assert decision.fix_id is None
 
 
+def test_parse_decision_reads_a_fix_written_into_the_action_field() -> None:
+    decision, parsed = parse_decision(
+        '{"action": "clear_device_binding", "fix_id": "clear_device_binding"}',
+        SupportRequest.HELP,
+    )
+    assert parsed
+    assert decision == HelpDecision(action=HelpAction.FIX, fix_id="clear_device_binding")
+    misplaced, parsed = parse_decision(
+        '{"action": "raise_upi_dispute", "fix_id": "null"}', SupportRequest.HELP
+    )
+    assert parsed
+    assert misplaced == HelpDecision(action=HelpAction.FIX, fix_id="raise_upi_dispute")
+
+
+def test_parse_decision_treats_a_null_word_as_no_fix() -> None:
+    decision, parsed = parse_decision('{"action": "fix", "fix_id": "null"}', SupportRequest.HELP)
+    assert (decision.action, parsed) == (HelpAction.ESCALATE, False)
+
+
 def test_parse_decision_falls_back_on_unknown_fixes_and_prose() -> None:
     unknown, parsed = parse_decision('{"action": "fix", "fix_id": "magic"}', SupportRequest.HELP)
     assert (unknown.action, parsed) == (HelpAction.ESCALATE, False)

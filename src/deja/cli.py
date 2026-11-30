@@ -15,7 +15,7 @@ from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
 from deja.runtime.log import RunLog
 from deja.runtime.metrics import Scorecard, score
 from deja.runtime.session import estimated_tokens, execute, run_path
-from deja.settings import Settings
+from deja.settings import Provider, Settings
 from deja.storage.jsonl import read_dataset, write_dataset
 
 app = typer.Typer(
@@ -65,24 +65,31 @@ def describe(
 @app.command()
 def run(
     config: Annotated[ConfigName, typer.Option(help="Configuration to run: A, B, C or D.")],
+    *,
     seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
     split: Annotated[Split, typer.Option(help="Template set to generate.")] = Split.DEV,
     out: Annotated[Path, typer.Option(help="Directory for run logs.")] = Path("runs"),
+    provider: Annotated[
+        Provider | None,
+        typer.Option(help="Model provider: local (Ollama, no quota) or groq. Defaults to .env."),
+    ] = None,
     yes: Annotated[
-        bool, typer.Option("--yes", help="Allow Groq calls for configurations B, C and D.")
+        bool, typer.Option("--yes", help="Allow calls to a provider with a quota, such as Groq.")
     ] = False,
 ) -> None:
     """Run one configuration over a generated dataset and score it."""
     dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
-    if config.uses_model and not yes:
+    settings = Settings()
+    chosen = provider or settings.llm_provider
+    if config.uses_model and chosen.has_quota and not yes:
         console.print(
-            f"Configuration {config.value} calls Groq up to {len(dataset.tickets)} times, "
-            f"about {estimated_tokens(dataset):,} tokens before caching. "
+            f"Configuration {config.value} calls {chosen.value} up to {len(dataset.tickets)} "
+            f"times, about {estimated_tokens(dataset):,} tokens before caching. "
             "Run again with --yes to spend them."
         )
         raise typer.Exit(code=1)
-    log = asyncio.run(execute(config, dataset, Settings()))
-    path = run_path(out, config, split, seed)
+    log = asyncio.run(execute(config, dataset, settings, chosen))
+    path = run_path(out, config, split, seed, settings.endpoint(chosen).model)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(log.model_dump_json(indent=2) + "\n")
     console.print(f"Configuration {config.value}: {config.description}. Log: [bold]{path}[/bold]")
@@ -94,13 +101,17 @@ def compare(
     seed: Annotated[int, typer.Option(help="Dataset seed.")] = 0,
     split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
     runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
+    provider: Annotated[
+        Provider | None, typer.Option(help="Compare runs made with this provider's model.")
+    ] = None,
 ) -> None:
     """Compare every configuration that has been run on one dataset."""
     dataset = generate_dataset(GeneratorConfig(seed=seed, split=split))
+    model = Settings().endpoint(provider).model
     cards = [
         score(RunLog.model_validate_json(path.read_text()), dataset)
         for config in ConfigName
-        if (path := run_path(runs, config, split, seed)).is_file()
+        if (path := run_path(runs, config, split, seed, model)).is_file()
     ]
     if not cards:
         console.print(f"[red]No runs for {split.value} seed {seed} in {runs}.[/red]")

@@ -10,6 +10,7 @@ from deja.agents.decisions import (
     HelpDecision,
     parse_decision,
 )
+from deja.agents.evidence import with_evidence
 from deja.agents.prompts import system_prompt, user_prompt
 from deja.domain import Account, SupportRequest, Ticket
 from deja.llm.base import Completion, LanguageModel, Message
@@ -55,6 +56,8 @@ class LlmSupportAgent:
     async def propose(self, ticket: Ticket, account: Account, /) -> Proposal:
         memories = tuple(await self._memory.recall(ticket)) if self._memory else ()
         shows_trust = self._memory is not None and self._memory.layout.labels_trust
+        if shows_trust:
+            memories = with_evidence(ticket, account, memories)
         runbooks = (
             [fix for fix, _ in self._knowledge.lookup(ticket.message)]
             if ticket.request is SupportRequest.HELP

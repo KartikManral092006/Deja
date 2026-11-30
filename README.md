@@ -24,7 +24,13 @@ make check
 
 `make check` runs the formatter check, the linter, strict type checking and the test suite.
 
-The agents and the scripts in `scripts/` call Meko and Groq. Copy `.env.example` to `.env` and add your own `MEKO_API_KEY` and `GROQ_API_KEY`. Generating datasets needs no keys.
+Generating datasets needs no keys. The agents call a language model: by default a local model through [Ollama](https://ollama.com), which has no quota.
+
+```bash
+ollama pull qwen3:4b-instruct
+```
+
+To use Groq or Meko instead, copy `.env.example` to `.env` and add your own `GROQ_API_KEY` and `MEKO_API_KEY`.
 
 ## Generate a dataset
 
@@ -63,7 +69,9 @@ uv run deja compare --seed 7
 | C | LLM agents sharing one memory. Conversations are stored the default way, so customer statements become unattributed memories |
 | D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed scam signatures), recall scoped by account, each confirmed signature shown with the exact numbers, devices, IP ranges or payees it shares with the request, and a code gate |
 
-In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team. Configurations B to D call Groq and ask for `--yes` first. Answers are cached in `.cache/llm`, so a rerun costs nothing.
+In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team.
+
+Configurations B to D use the local model unless you pass `--provider groq`. Because Groq has a quota, it also needs `--yes`. Answers are cached per model in `.cache/llm`, so a rerun costs nothing.
 
 ## What the generator simulates
 

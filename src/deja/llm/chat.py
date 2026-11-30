@@ -9,6 +9,7 @@ from typing import Self
 import httpx2
 
 from deja.llm.base import Completion, LlmError, Message
+from deja.settings import Endpoint
 
 MAX_ATTEMPTS = 5
 DEFAULT_RETRY_SECONDS = 5.0
@@ -21,13 +22,31 @@ RATE_LIMIT_HEADERS = (
 )
 
 
-class GroqClient:
-    def __init__(self, base_url: str, api_key: str, model: str, timeout: float = 60.0) -> None:
+class ChatClient:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout: float = 60.0,
+        pause_seconds: float = 0.0,
+    ) -> None:
         self._model = model
+        self._pause = pause_seconds
         self._http = httpx2.AsyncClient(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=timeout,
+        )
+
+    @classmethod
+    def for_endpoint(cls, endpoint: Endpoint) -> ChatClient:
+        return cls(
+            endpoint.base_url,
+            endpoint.api_key,
+            endpoint.model,
+            endpoint.timeout,
+            endpoint.pause_seconds,
         )
 
     @property
@@ -72,21 +91,24 @@ class GroqClient:
                 delay = retry_delay(response.headers.get("retry-after"))
                 if delay > MAX_RETRY_SECONDS:
                     raise LlmError(
-                        f"Groq asked to wait {delay:.0f} seconds, which usually means a daily "
-                        "limit was reached; cached answers let a rerun resume"
+                        f"the provider asked to wait {delay:.0f} seconds, so its quota is "
+                        "spent for now; cached answers let a rerun resume"
                     )
                 await asyncio.sleep(delay)
                 continue
             response.raise_for_status()
             body = response.json()
+            elapsed = time.perf_counter() - started
+            if self._pause:
+                await asyncio.sleep(self._pause)
             return Completion(
                 content=body["choices"][0]["message"]["content"] or "",
                 prompt_tokens=body["usage"]["prompt_tokens"],
                 completion_tokens=body["usage"]["completion_tokens"],
-                seconds=time.perf_counter() - started,
+                seconds=elapsed,
                 rate_limits={name: response.headers.get(name, "?") for name in RATE_LIMIT_HEADERS},
             )
-        raise LlmError(f"Groq kept rate-limiting after {MAX_ATTEMPTS} attempts")
+        raise LlmError(f"the provider kept rate-limiting after {MAX_ATTEMPTS} attempts")
 
 
 def retry_delay(header: str | None) -> float:

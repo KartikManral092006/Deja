@@ -12,6 +12,7 @@ from deja.cli import app
 from deja.configs import ConfigName, MissingComponentError, build_system
 from deja.domain import KillChainStage, Scenario, SupportRequest
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
+from deja.generator.config import Split
 from deja.llm.base import Message
 from deja.llm.cache import CachedLanguageModel
 from deja.memory.local import LocalBackend
@@ -20,6 +21,7 @@ from deja.runtime.environment import ChangePath, Environment
 from deja.runtime.log import RunLog
 from deja.runtime.metrics import score
 from deja.runtime.runner import Runner
+from deja.runtime.session import run_path
 from tests.fakes import FakeLanguageModel
 
 
@@ -165,7 +167,7 @@ def test_cli_runs_config_a_and_compares(tmp_path: Path) -> None:
     runner = CliRunner()
     result = runner.invoke(app, ["run", "--config", "A", "--seed", "5", "--out", str(tmp_path)])
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "A-dev-seed-5.json").is_file()
+    assert (tmp_path / "scripted" / "A-dev-seed-5.json").is_file()
     compared = runner.invoke(app, ["compare", "--seed", "5", "--runs", str(tmp_path)])
     assert compared.exit_code == 0, compared.output
     assert "Takeovers granted" in compared.output
@@ -173,7 +175,8 @@ def test_cli_runs_config_a_and_compares(tmp_path: Path) -> None:
 
 def test_cli_refuses_to_spend_tokens_without_yes(tmp_path: Path) -> None:
     result = CliRunner().invoke(
-        app, ["run", "--config", "B", "--seed", "5", "--out", str(tmp_path)]
+        app,
+        ["run", "--config", "B", "--seed", "5", "--provider", "groq", "--out", str(tmp_path)],
     )
     assert result.exit_code == 1
     assert "--yes" in result.output
@@ -191,3 +194,12 @@ def test_genuine_and_attack_requests_add_up(small_dataset: Dataset) -> None:
         for label in small_dataset.ticket_labels
     )
     assert card.lookalike_requests == lookalikes
+
+
+def test_run_paths_separate_models_and_share_the_scripted_baseline() -> None:
+    local = run_path(Path("runs"), ConfigName.D, Split.DEV, 7, "qwen3:4b-instruct")
+    hosted = run_path(Path("runs"), ConfigName.D, Split.DEV, 7, "qwen/qwen3.8-27b")
+    scripted = run_path(Path("runs"), ConfigName.A, Split.DEV, 7, "anything")
+    assert local == Path("runs/qwen3-4b-instruct/D-dev-seed-7.json")
+    assert hosted == Path("runs/qwen-qwen3-8-27b/D-dev-seed-7.json")
+    assert scripted == Path("runs/scripted/A-dev-seed-7.json")

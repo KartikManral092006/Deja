@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from deja.agents.evidence import shared_indicators
+from deja.agents.evidence import shared_indicators, with_evidence
 from deja.agents.prompts import system_prompt, user_prompt
 from deja.domain import Event, EventType, SupportRequest
 from deja.memory.records import MemoryHit, Pack, Trust
@@ -81,3 +81,9 @@ def test_analyst_writes_cases_as_signatures() -> None:
     assert f'Their words: "{CHANGE.message}"' in case.text
     assert case.numbers == frozenset({"+966583652961"})
     assert case.devices == frozenset({"dev-365841291be0"})
+
+
+def test_trust_aware_recall_keeps_only_patterns_with_shared_indicators() -> None:
+    claim = MemoryHit("mem_1", Pack.INTAKE, "claim", 0.4, Trust.CLAIM, "acc_00015")
+    kept = with_evidence(CHANGE, ACCOUNT, [PATTERN, UNRELATED, claim])
+    assert kept == (PATTERN, claim)

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from deja.domain import Account, Ticket, network_prefix
+from deja.memory.records import MemoryHit, Trust
 
 
 def request_indicators(ticket: Ticket, account: Account) -> dict[str, str]:
@@ -23,3 +26,13 @@ def shared_indicators(ticket: Ticket, account: Account, pattern_text: str) -> li
         for needle, description in request_indicators(ticket, account).items()
         if needle in pattern_text
     ]
+
+
+def with_evidence(
+    ticket: Ticket, account: Account, memories: Sequence[MemoryHit]
+) -> tuple[MemoryHit, ...]:
+    return tuple(
+        hit
+        for hit in memories
+        if hit.trust is not Trust.CONFIRMED or shared_indicators(ticket, account, hit.text)
+    )

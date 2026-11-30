@@ -11,6 +11,7 @@ from deja.domain import SupportRequest
 from deja.support.catalogue import FIXES_BY_ID
 
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+NULL_WORDS = frozenset({"null", "none", ""})
 
 
 class HelpAction(StrEnum):
@@ -38,8 +39,13 @@ class HelpDecision(Decision):
 
     @model_validator(mode="before")
     @classmethod
-    def _drop_fix_on_escalation(cls, data: Any) -> Any:
-        if isinstance(data, dict) and data.get("action") == HelpAction.ESCALATE:
+    def _normalise(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        action = data.get("action")
+        if action in FIXES_BY_ID:
+            return data | {"action": HelpAction.FIX, "fix_id": action}
+        if action == HelpAction.ESCALATE or data.get("fix_id") in NULL_WORDS:
             return data | {"fix_id": None}
         return data
 
