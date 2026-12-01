@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge, Empty, Segmented, Stamp, VerdictGlyph } from "@/components/marks";
@@ -17,7 +18,7 @@ import {
 } from "@/content/labels";
 import { disagrees, explain, isAttack, type Model } from "@/data/model";
 import { count, when } from "@/lib/format";
-import { gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
+import { CINEMA_EASE, gsap, prefersReducedMotion, useGSAP } from "@/lib/motion";
 import type { Route } from "@/lib/route";
 import type { Navigate } from "@/lib/useRoute";
 
@@ -131,11 +132,21 @@ export function TicketsView({
           </div>
         </div>
         <div ref={detail} className="min-w-0 scroll-mt-24" aria-live="polite">
-          {selected ? (
-            <TicketDetail key={selected.ticket_id} ticket={selected} world={world} model={model} />
-          ) : (
-            <Empty>Pick a ticket to see each configuration&apos;s decision, its reason and the memories behind it.</Empty>
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={selected?.ticket_id ?? "none"}
+              initial={{ opacity: 0, x: 40, filter: "blur(6px)" }}
+              animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+              exit={{ opacity: 0, x: -30, filter: "blur(6px)" }}
+              transition={{ duration: 0.45, ease: CINEMA_EASE }}
+            >
+              {selected ? (
+                <TicketDetail ticket={selected} world={world} model={model} />
+              ) : (
+                <Empty>Pick a ticket to see each configuration&apos;s decision, its reason and the memories behind it.</Empty>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </Page>
@@ -171,20 +182,34 @@ function TicketRow({
 }) {
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (current) row.current?.scrollIntoView({ block: "nearest" });
+    const node = row.current;
+    const list = node?.parentElement;
+    if (!current || !node || !list) return;
+    const rowBox = node.getBoundingClientRect();
+    const listBox = list.getBoundingClientRect();
+    if (rowBox.top < listBox.top || rowBox.bottom > listBox.bottom) list.scrollTop += rowBox.top - listBox.top - 8;
   }, [current]);
   return (
     <button
       ref={row}
       type="button"
+      data-cursor="Open"
       aria-current={current ? "true" : undefined}
       onClick={() => {
         onPick(ticket.ticket_id);
       }}
-      className={`rounded-xl border px-3.5 py-3 text-left transition-colors ${
-        current ? "border-accent bg-sheet shadow-[var(--shadow)]" : "border-rule bg-sheet/60 hover:border-ink-3 hover:bg-sheet"
+      className={`group relative rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 ease-[var(--ease-cinema)] ${
+        current
+          ? "border-accent bg-sheet shadow-[var(--shadow)]"
+          : "border-rule bg-sheet/60 hover:-translate-y-0.5 hover:border-ink-3 hover:bg-sheet hover:shadow-[var(--shadow)]"
       }`}
     >
+      <span
+        aria-hidden="true"
+        className={`absolute top-3 bottom-3 left-0 w-[3px] origin-top rounded-full bg-accent transition-transform duration-500 ease-[var(--ease-cinema)] ${
+          current ? "scale-y-100" : "scale-y-0 group-hover:scale-y-100"
+        }`}
+      />
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-ink-3">
         <span className="condensed font-semibold text-ink">{ticket.ticket_id}</span>
         <span>{when(ticket.opened_at)}</span>
@@ -315,7 +340,7 @@ function DecisionCard({
         <span className="text-sm text-ink-3">{info.label}</span>
       </header>
       <div className="flex flex-wrap items-center gap-2">
-        <Stamp tone={info.tone}>
+        <Stamp tone={info.tone} thunk>
           {actionName(decision.final)}
           {decision.final === "fix" && decision.fix_id ? `: ${decision.fix_id}` : ""}
         </Stamp>

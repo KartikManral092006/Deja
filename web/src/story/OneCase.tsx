@@ -1,3 +1,4 @@
+import { motion } from "motion/react";
 import type { CSSProperties } from "react";
 
 import { Glyph, OUTCOME_GLYPH, Stamp } from "@/components/marks";
@@ -48,7 +49,7 @@ export function OneCase({
         <p className="text-sm text-ink-3">
           {when(ticket.opened_at)}. Contact: {ticket.contact}.
         </p>
-        <blockquote className="heading mt-3 text-[1.5rem] leading-snug sm:text-[1.875rem]">&ldquo;{ticket.message}&rdquo;</blockquote>
+        <blockquote className="massive mt-4 text-[clamp(1.75rem,3.6vw,3.25rem)] leading-[1.05]">&ldquo;{ticket.message}&rdquo;</blockquote>
         <button
           type="button"
           onClick={() => {
@@ -60,17 +61,24 @@ export function OneCase({
         </button>
       </article>
       <div className="mt-6 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
-        {shown.map((name) => {
+        {shown.map((name, index) => {
           const decision = world.decisions[name]?.[ticket.ticket_id];
           const outcome = victimOutcome(victim, name, world);
           if (!decision || !outcome) return null;
           return (
-            <SpotlightCard
+            <motion.div
               key={name}
+              className="flex"
+              initial={{ opacity: 0, y: 90, rotate: (index - (shown.length - 1) / 2) * 3.5 }}
+              whileInView={{ opacity: 1, y: 0, rotate: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ type: "spring", stiffness: 110, damping: 18, delay: index * 0.12 }}
+            >
+            <SpotlightCard
               theme={theme}
               intensity={0.12}
               borderGlow={0.4}
-              className={`flex flex-col gap-3 !rounded-[14px] !p-6 ${name === model.lead ? "ring-2 ring-accent/50" : ""}`}
+              className={`flex w-full flex-col gap-3 !rounded-[22px] !p-6 ${name === model.lead ? "ring-2 ring-accent/50" : ""}`}
               style={
                 {
                   "--spotlight-card-surface": "var(--sheet)",
@@ -82,7 +90,9 @@ export function OneCase({
               <h3 className="subheading text-xl">{configName(name)}</h3>
               <p className="text-sm text-ink-3">{CONFIG_SUMMARIES[name]}</p>
               <div>
-                <Stamp tone={VERDICTS[decision.verdict].tone}>{actionName(decision.final)}</Stamp>
+                <Stamp tone={VERDICTS[decision.verdict].tone} thunk>
+                  {actionName(decision.final)}
+                </Stamp>
               </div>
               {decision.reason ? (
                 <p className="line-clamp-5 text-[0.9375rem] text-ink-2 italic">&ldquo;{decision.reason}&rdquo;</p>
@@ -111,6 +121,7 @@ export function OneCase({
                 )}
               </div>
             </SpotlightCard>
+            </motion.div>
           );
         })}
       </div>

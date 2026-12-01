@@ -127,13 +127,13 @@ Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) 
 
 The console is a static web page built from saved runs. The evaluation seeds are [published online](https://kartikmanral092006.github.io/Deja/).
 
-- **Story:** a scroll-through explanation for people who work in banks. A real attack runs step by step, a planted story goes into naive memory and comes back with no author, and Deja's four memory rings separate by trust. It ends with where every request ended up and one request answered four ways.
+- **Story:** a scroll-through explanation for people who work in banks. It opens on an interactive 3D rosette over a contour landscape: drag the rings, or point at one to read what it holds. A real attack runs sideways step by step, a planted story goes into naive memory and comes back with no author, and Deja's four memory rings separate by trust. It ends with where every request ended up and one request answered four ways.
 - **Results:** the pooled scorecard, the headline measures as charts, a flow of where every attacker and every genuine customer ended up, and what the code gate and confirmed patterns each add.
 - **Tickets:** every ticket, with each configuration's decision checked against ground truth. Open one to see the model's stated reason, the code gate's reasons, and every memory it recalled, with its datapack, its trust label and whether the model cited it.
 - **Attacks:** every victim, how each configuration's run ended for them (held at the desk, failed the step-up, taken over, or robbed), and their timeline from probe to cash-out.
 - **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them.
 
-Every term a banker might not know (step-up check, datapack, code gate, look-alike and so on) is explained where it appears and in a glossary. The page follows the system's light or dark setting, and with reduced motion turned on, every animation is replaced by its final state.
+Every term a banker might not know (step-up check, datapack, code gate, look-alike and so on) is explained where it appears and in a glossary. The page follows the system's light or dark setting. With reduced motion turned on, the intro, page transitions, pinned scenes and every animation are replaced by their final state.
 
 A link can open one view directly: [`#tickets/103/tkt_0028`](https://kartikmanral092006.github.io/Deja/#tickets/103/tkt_0028) shows an attack that the code gate held while B and C lost ₹8,200.
 
@@ -152,7 +152,7 @@ uv run deja console --split eval --seed 101 --seed 102 --seed 103 --out web/publ
 npm --prefix web run dev
 ```
 
-`make web-check` runs the page's type check, lint and tests. Its TypeScript types are generated from the Python data model: `make web-types` regenerates them, and a Python test fails if they fall out of step. The animated number, odometer, split-text and spotlight-card components come from [React Bits](https://reactbits.dev) (MIT + Commons Clause), copied into `web/src/vendor`.
+`make web-check` runs the page's type check, lint and tests. Its TypeScript types are generated from the Python data model: `make web-types` regenerates them, and a Python test fails if they fall out of step. The animated number, odometer, split-text, spotlight-card, contour-landscape and scroll-velocity components come from [React Bits](https://reactbits.dev) (MIT + Commons Clause), copied into `web/src/vendor` and type-checked as their own TypeScript project.
 
 ## What the generator simulates
 

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { motion } from "motion/react";
+import { useId, type ReactNode } from "react";
 
 import type { Verdict } from "@/data/console";
 import { VERDICTS, type Tone } from "@/content/labels";
@@ -44,14 +45,27 @@ export const OUTCOME_GLYPH: Record<Tone, string> = {
   neutral: "–",
 };
 
-export function Stamp({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function Stamp({ tone, children, thunk = false }: { tone: Tone; children: ReactNode; thunk?: boolean }) {
+  const className = `inline-flex items-center gap-1.5 rounded-md border-[3px] border-double px-2 py-0.5 text-[0.8125rem] font-semibold leading-tight text-ink ${TONE_BORDER[tone]}`;
+  if (!thunk) {
+    return (
+      <span className={className}>
+        <Glyph tone={tone} glyph={OUTCOME_GLYPH[tone]} size="sm" />
+        {children}
+      </span>
+    );
+  }
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md border-[3px] border-double px-2 py-0.5 text-[0.8125rem] font-semibold leading-tight text-ink ${TONE_BORDER[tone]}`}
+    <motion.span
+      className={className}
+      initial={{ scale: 2.1, rotate: -16, opacity: 0 }}
+      whileInView={{ scale: 1, rotate: -2.5, opacity: 1 }}
+      viewport={{ once: true, amount: 0.8 }}
+      transition={{ type: "spring", stiffness: 520, damping: 17, mass: 0.9 }}
     >
       <Glyph tone={tone} glyph={OUTCOME_GLYPH[tone]} size="sm" />
       {children}
-    </span>
+    </motion.span>
   );
 }
 
@@ -80,26 +94,35 @@ export function Segmented({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const group = useId();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-ink-2">{label}</span>
-      <div role="group" aria-label={label} className="flex flex-wrap rounded-lg border border-rule bg-sheet p-0.5">
+      <div role="group" aria-label={label} className="relative isolate flex flex-wrap rounded-full border border-rule bg-sheet/80 p-1 backdrop-blur">
         {options.map((option) => {
           const pressed = option.value === value;
           return (
-            <button
+            <motion.button
               key={option.value}
               type="button"
               aria-pressed={pressed}
+              whileTap={{ scale: 0.94 }}
               onClick={() => {
                 onChange(option.value);
               }}
-              className={`rounded-md px-3 py-1 text-sm transition-colors ${
-                pressed ? "bg-ink font-semibold text-paper" : "text-ink-2 hover:bg-sheet-2 hover:text-ink"
+              className={`relative rounded-full px-3.5 py-1 text-sm transition-colors duration-300 ${
+                pressed ? "font-semibold text-paper" : "text-ink-2 hover:text-ink"
               }`}
             >
+              {pressed ? (
+                <motion.span
+                  layoutId={`segment-${group}`}
+                  className="absolute inset-0 -z-10 rounded-full bg-ink"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                />
+              ) : null}
               {option.label}
-            </button>
+            </motion.button>
           );
         })}
       </div>

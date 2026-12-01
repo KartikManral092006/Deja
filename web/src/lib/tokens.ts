@@ -5,7 +5,7 @@ import type { Theme } from "@/lib/theme";
 
 export type RingColors = Record<TrustRing, string> & { ink: string };
 
-const RING_TOKENS: Record<TrustRing | "ink", string> = {
+export const RING_TOKENS: Record<TrustRing | "ink", string> = {
   patterns: "--trust-pattern",
   observed: "--trust-observed",
   claims: "--trust-claim",
