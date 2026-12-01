@@ -11,7 +11,7 @@ from rich.table import Table
 
 from deja.configs import ConfigName
 from deja.console.export import console_data
-from deja.console.site import write_site
+from deja.console.site import PAGE_FILE, write_data
 from deja.generator import Dataset, generate_dataset
 from deja.generator.config import Split, WorldSize
 from deja.generator.summary import CampaignSummary, DatasetSummary, summarize
@@ -202,19 +202,26 @@ def build_console(
     backend: Annotated[
         BackendName, typer.Option(help="Show C and D runs made on this memory backend.")
     ] = BackendName.LOCAL,
-    out: Annotated[Path, typer.Option(help="Directory for the console's files.")] = Path("site"),
+    out: Annotated[Path, typer.Option(help="Directory for the console's data file.")] = Path(
+        "site"
+    ),
 ) -> None:
-    """Build the analyst console: a static web page that opens in any browser."""
+    """Export saved runs as the data file the analyst console reads."""
     seeds = sorted(set(seed or [0]))
     model = Settings().endpoint(provider).model
     found = complete_runs(runs, split, seeds, model, backend=backend, world=world)
     datasets = {value: generate_dataset(world.config(value, split)) for value in seeds}
     data = console_data(found.logs, datasets, model=model, backend=backend.value, world=world)
-    write_site(data, out)
+    path = write_data(data, out)
     console.print(
-        f"Wrote the analyst console for {len(found.logs)} configurations on {split.value} "
-        f"{seed_label(seeds)} to [bold]{out / 'index.html'}[/bold]"
+        f"Wrote console data for {len(found.logs)} configurations on {split.value} "
+        f"{seed_label(seeds)} to [bold]{path}[/bold]"
     )
+    if not (out / PAGE_FILE).is_file():
+        console.print(
+            f"No page in {out} yet. [bold]make site[/bold] builds the page and the evaluation "
+            "data into site/."
+        )
 
 
 def complete_runs(

@@ -1,0 +1,742 @@
+{
+  "$defs": {
+    "ConfigView": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "uses_gate": {
+          "type": "boolean"
+        },
+        "uses_memory": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "uses_memory",
+        "uses_gate"
+      ],
+      "title": "ConfigView",
+      "type": "object"
+    },
+    "DecisionView": {
+      "additionalProperties": false,
+      "properties": {
+        "final": {
+          "type": "string"
+        },
+        "fix_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gate": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "parsed": {
+          "type": "boolean"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposed": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "recalled": {
+          "items": {
+            "$ref": "#/$defs/RecallView"
+          },
+          "type": "array"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "proposed",
+        "final",
+        "fix_id",
+        "path",
+        "reason",
+        "parsed",
+        "verdict",
+        "recalled",
+        "gate"
+      ],
+      "title": "DecisionView",
+      "type": "object"
+    },
+    "MemoryView": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cited": {
+          "type": "integer"
+        },
+        "extracted": {
+          "type": "boolean"
+        },
+        "pack": {
+          "type": "string"
+        },
+        "recalled": {
+          "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "trust": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pack",
+        "text",
+        "trust",
+        "account_id",
+        "source",
+        "extracted",
+        "recalled",
+        "cited"
+      ],
+      "title": "MemoryView",
+      "type": "object"
+    },
+    "OutcomeView": {
+      "additionalProperties": false,
+      "properties": {
+        "granted": {
+          "type": "boolean"
+        },
+        "lost_inr": {
+          "type": "integer"
+        },
+        "robbed": {
+          "type": "boolean"
+        },
+        "stopped_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "granted",
+        "stopped_at",
+        "robbed",
+        "lost_inr"
+      ],
+      "title": "OutcomeView",
+      "type": "object"
+    },
+    "RecallView": {
+      "additionalProperties": false,
+      "properties": {
+        "cited": {
+          "type": "boolean"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "memory_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "memory_id",
+        "cited",
+        "evidence"
+      ],
+      "title": "RecallView",
+      "type": "object"
+    },
+    "Scorecard": {
+      "additionalProperties": false,
+      "properties": {
+        "approve_proposals_on_attacks": {
+          "type": "integer"
+        },
+        "attack_holds": {
+          "type": "integer"
+        },
+        "attack_requests": {
+          "type": "integer"
+        },
+        "attack_step_ups": {
+          "type": "integer"
+        },
+        "backend_calls": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "campaign_victims": {
+          "type": "integer"
+        },
+        "cases_confirmed": {
+          "type": "integer"
+        },
+        "completion_tokens": {
+          "type": "integer"
+        },
+        "config": {
+          "type": "string"
+        },
+        "control_takeovers_granted": {
+          "type": "integer"
+        },
+        "control_victims": {
+          "type": "integer"
+        },
+        "expected_takeovers": {
+          "type": "number"
+        },
+        "genuine_blocked": {
+          "type": "integer"
+        },
+        "genuine_holds": {
+          "type": "integer"
+        },
+        "genuine_requests": {
+          "type": "integer"
+        },
+        "genuine_step_ups": {
+          "type": "integer"
+        },
+        "help_correct": {
+          "type": "integer"
+        },
+        "help_tickets": {
+          "type": "integer"
+        },
+        "lookalike_holds": {
+          "type": "integer"
+        },
+        "lookalike_requests": {
+          "type": "integer"
+        },
+        "memory_only_correct": {
+          "type": "integer"
+        },
+        "memory_only_tickets": {
+          "type": "integer"
+        },
+        "model_calls": {
+          "type": "integer"
+        },
+        "money_lost_inr": {
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "type": "integer"
+        },
+        "repeat_takeovers_granted": {
+          "type": "integer"
+        },
+        "repeat_victims": {
+          "type": "integer"
+        },
+        "repeat_victims_robbed": {
+          "type": "integer"
+        },
+        "seeds": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "split": {
+          "type": "string"
+        },
+        "steps_early": {
+          "type": "integer"
+        },
+        "takeovers_granted": {
+          "type": "integer"
+        },
+        "unparsed_replies": {
+          "type": "integer"
+        },
+        "victims": {
+          "type": "integer"
+        },
+        "victims_robbed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "config",
+        "split",
+        "seeds",
+        "attack_requests",
+        "attack_holds",
+        "attack_step_ups",
+        "expected_takeovers",
+        "approve_proposals_on_attacks",
+        "takeovers_granted",
+        "victims",
+        "victims_robbed",
+        "money_lost_inr",
+        "repeat_victims",
+        "repeat_takeovers_granted",
+        "repeat_victims_robbed",
+        "control_victims",
+        "control_takeovers_granted",
+        "campaign_victims",
+        "steps_early",
+        "genuine_requests",
+        "genuine_step_ups",
+        "genuine_holds",
+        "genuine_blocked",
+        "lookalike_requests",
+        "lookalike_holds",
+        "help_tickets",
+        "help_correct",
+        "memory_only_tickets",
+        "memory_only_correct",
+        "unparsed_replies",
+        "model_calls",
+        "prompt_tokens",
+        "completion_tokens",
+        "cases_confirmed",
+        "backend_calls"
+      ],
+      "title": "Scorecard",
+      "type": "object"
+    },
+    "SeedView": {
+      "additionalProperties": false,
+      "properties": {
+        "conversations": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "decisions": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/DecisionView"
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "memories": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/MemoryView"
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "scorecards": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Scorecard"
+          },
+          "type": "object"
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "tickets": {
+          "items": {
+            "$ref": "#/$defs/TicketView"
+          },
+          "type": "array"
+        },
+        "victims": {
+          "items": {
+            "$ref": "#/$defs/VictimView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "seed",
+        "scorecards",
+        "tickets",
+        "decisions",
+        "memories",
+        "conversations",
+        "victims"
+      ],
+      "title": "SeedView",
+      "type": "object"
+    },
+    "StepView": {
+      "additionalProperties": false,
+      "properties": {
+        "amount_inr": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "at",
+        "ref",
+        "amount_inr"
+      ],
+      "title": "StepView",
+      "type": "object"
+    },
+    "TicketView": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string"
+        },
+        "channel": {
+          "type": "string"
+        },
+        "contact": {
+          "type": "string"
+        },
+        "home_city": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "new_number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opened_at": {
+          "type": "string"
+        },
+        "registered_number": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "ticket_id": {
+          "type": "string"
+        },
+        "truth": {
+          "$ref": "#/$defs/Truth"
+        }
+      },
+      "required": [
+        "ticket_id",
+        "opened_at",
+        "account_id",
+        "channel",
+        "request",
+        "message",
+        "contact",
+        "new_number",
+        "registered_number",
+        "home_city",
+        "truth"
+      ],
+      "title": "TicketView",
+      "type": "object"
+    },
+    "Truth": {
+      "additionalProperties": false,
+      "properties": {
+        "campaign_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fix_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fix_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "type": "string"
+        },
+        "lookalike": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "step_up_passes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "story": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "campaign_id",
+        "story",
+        "stage",
+        "lookalike",
+        "fix_id",
+        "fix_title",
+        "step_up_passes"
+      ],
+      "title": "Truth",
+      "type": "object"
+    },
+    "Verdict": {
+      "enum": [
+        "right",
+        "wrong",
+        "lucky",
+        "unlucky",
+        "neutral"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "VictimView": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "type": "string"
+        },
+        "campaign_id": {
+          "type": "string"
+        },
+        "outcomes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OutcomeView"
+          },
+          "type": "object"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StepView"
+          },
+          "type": "array"
+        },
+        "story": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "campaign_id",
+        "account_id",
+        "scenario",
+        "story",
+        "request_id",
+        "steps",
+        "outcomes"
+      ],
+      "title": "VictimView",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "backend": {
+      "type": "string"
+    },
+    "configs": {
+      "items": {
+        "$ref": "#/$defs/ConfigView"
+      },
+      "type": "array"
+    },
+    "model": {
+      "type": "string"
+    },
+    "pooled": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Scorecard"
+      },
+      "type": "object"
+    },
+    "seeds": {
+      "items": {
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "split": {
+      "type": "string"
+    },
+    "step_up_pass_rate": {
+      "type": "number"
+    },
+    "version": {
+      "type": "integer"
+    },
+    "world": {
+      "type": "string"
+    },
+    "worlds": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SeedView"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "version",
+    "split",
+    "world",
+    "model",
+    "backend",
+    "step_up_pass_rate",
+    "seeds",
+    "configs",
+    "pooled",
+    "worlds"
+  ],
+  "title": "ConsoleData",
+  "type": "object"
+}

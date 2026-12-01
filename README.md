@@ -9,7 +9,7 @@ Deja runs the support, risk and case agents on one [Meko](https://mekodata.ai) m
 - a customer's claim can never approve a risky action;
 - scams an analyst confirms become shared patterns, so every agent recognises them even when the wording changes.
 
-**[Open the analyst console](https://kartikmanral092006.github.io/Deja/)** to see every decision on the three evaluation seeds, the memories behind it, and how each configuration scored. It runs in the browser with nothing to install.
+**[Open the analyst console](https://kartikmanral092006.github.io/Deja/)**. It starts with a short story for bankers: how a takeover works, what naive shared memory does with a planted story, and how Deja files memory by who said it. Then you can check every decision on the three evaluation seeds yourself. It runs in the browser with nothing to install.
 
 Built for **ContextCon: Remember Everything**, Theme 3 (fraud detection), borrowing from Theme 2 (support), Theme 7 (auditability) and Theme 8 (token efficiency).
 
@@ -125,19 +125,34 @@ Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) 
 
 ## Analyst console
 
-`deja console` turns saved runs into a static web page. Open `site/index.html` in any browser; there is no server and nothing to install. The console for the three evaluation seeds is [published online](https://kartikmanral092006.github.io/Deja/).
+The console is a static web page built from saved runs. The evaluation seeds are [published online](https://kartikmanral092006.github.io/Deja/).
 
-```bash
-uv run deja console --split eval --seed 101 --seed 102 --seed 103
-open site/index.html
-```
-
-- **Results:** the pooled scorecard, the four headline measures as charts, and what confirmed patterns add.
+- **Story:** a scroll-through explanation for people who work in banks. A real attack runs step by step, a planted story goes into naive memory and comes back with no author, and Deja's four memory rings separate by trust. It ends with where every request ended up and one request answered four ways.
+- **Results:** the pooled scorecard, the headline measures as charts, a flow of where every attacker and every genuine customer ended up, and what the code gate and confirmed patterns each add.
 - **Tickets:** every ticket, with each configuration's decision checked against ground truth. Open one to see the model's stated reason, the code gate's reasons, and every memory it recalled, with its datapack, its trust label and whether the model cited it.
 - **Attacks:** every victim, how each configuration's run ended for them (held at the desk, failed the step-up, taken over, or robbed), and their timeline from probe to cash-out.
 - **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them.
 
-A link can open one view directly: [`#tickets/103/tkt_0028`](https://kartikmanral092006.github.io/Deja/#tickets/103/tkt_0028) shows an attack that the code gate held while B and C lost ₹8,200. The command takes the same `--world`, `--backend` and `--provider` options as `compare`.
+Every term a banker might not know (step-up check, datapack, code gate, look-alike and so on) is explained where it appears and in a glossary. The page follows the system's light or dark setting, and with reduced motion turned on, every animation is replaced by its final state.
+
+A link can open one view directly: [`#tickets/103/tkt_0028`](https://kartikmanral092006.github.io/Deja/#tickets/103/tkt_0028) shows an attack that the code gate held while B and C lost ₹8,200.
+
+**Build it locally.** The page lives in `web/` (React, TypeScript, Vite, three.js, GSAP and Lenis) and needs Node 22 or later. `deja console` exports saved runs as `data.js`, which the page reads.
+
+```bash
+make web-install
+make site       # builds the page into site/ and exports the evaluation seeds next to it
+make serve      # then open http://127.0.0.1:8000
+```
+
+A built page has to be served over HTTP. Browsers won't run its scripts from a `file://` address. To export other runs, `deja console` takes the same `--seed`, `--world`, `--backend` and `--provider` options as `compare`. For development, export into `web/public` and start the dev server:
+
+```bash
+uv run deja console --split eval --seed 101 --seed 102 --seed 103 --out web/public
+npm --prefix web run dev
+```
+
+`make web-check` runs the page's type check, lint and tests. Its TypeScript types are generated from the Python data model: `make web-types` regenerates them, and a Python test fails if they fall out of step. The animated number, odometer, split-text and spotlight-card components come from [React Bits](https://reactbits.dev) (MIT + Commons Clause), copied into `web/src/vendor`.
 
 ## What the generator simulates
 
@@ -177,7 +192,7 @@ src/deja/
 ├── configs.py         Configurations A to D and the ablation
 ├── settings.py        Settings loaded from .env
 ├── agents/            Support, risk and gate logic, prompts, evidence filter, watchlist
-├── console/           The analyst console: run data export and the static web page
+├── console/           Run data export for the analyst console
 ├── memory/            Memory layouts, the local stand-in, the Meko backend and per-run
 │                      Meko datapacks
 ├── runtime/           Run loop, environment, analyst, run logs and scorecards
@@ -188,6 +203,7 @@ src/deja/
 │   │                  look-alikes
 │   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
 └── storage/           JSONL dataset files
+web/                   The analyst console page: story, results, tickets, attacks and memory
 docs/                  The demo video script
 scripts/               Meko and Groq checks, and the template rewording tool
 tests/                 Invariant tests run across several seeds

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from pathlib import Path
 
 import pytest
@@ -10,7 +9,7 @@ from typer.testing import CliRunner
 from deja.cli import app
 from deja.configs import ConfigName, build_system
 from deja.console.export import STOPPING_ACTIONS, ConsoleData, Verdict, console_data
-from deja.console.site import DATA_FILE, DATA_GLOBAL, STATIC_FILES
+from deja.console.site import DATA_FILE, DATA_GLOBAL, SCHEMA_PATH, console_schema
 from deja.domain import SupportRequest
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import WorldSize
@@ -124,7 +123,13 @@ def test_evidence_lines_appear_only_under_confirmed_patterns_in_deja(data: Conso
                 assert world.memories[name][recall.memory_id].trust == "confirmed"
 
 
-def test_cli_builds_a_console_from_saved_runs(tmp_path: Path) -> None:
+def test_web_types_follow_the_console_schema() -> None:
+    root = Path(__file__).resolve().parents[1]
+    committed = (root / SCHEMA_PATH).read_text(encoding="utf-8")
+    assert committed == console_schema(), "run: uv run python scripts/console_schema.py"
+
+
+def test_cli_exports_console_data_from_saved_runs(tmp_path: Path) -> None:
     runner = CliRunner()
     runs = tmp_path / "runs"
     site = tmp_path / "site"
@@ -134,14 +139,14 @@ def test_cli_builds_a_console_from_saved_runs(tmp_path: Path) -> None:
         app, ["console", "--seed", str(SEED), "--runs", str(runs), "--out", str(site)]
     )
     assert built.exit_code == 0, built.output
-    for name in (*STATIC_FILES, DATA_FILE):
-        assert (site / name).is_file()
+    assert "make site" in built.output
     script = (site / DATA_FILE).read_text(encoding="utf-8")
     prefix = f"window.{DATA_GLOBAL} = "
     assert script.startswith(prefix)
-    payload = json.loads(script.removeprefix(prefix).rstrip().removesuffix(";"))
-    assert [config["name"] for config in payload["configs"]] == ["A"]
-    assert "console.js" in (site / "index.html").read_text(encoding="utf-8")
+    payload = ConsoleData.model_validate_json(
+        script.removeprefix(prefix).rstrip().removesuffix(";")
+    )
+    assert [config.name for config in payload.configs] == ["A"]
 
 
 def test_cli_console_needs_saved_runs(tmp_path: Path) -> None:
