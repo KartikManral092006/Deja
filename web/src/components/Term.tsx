@@ -8,7 +8,7 @@ const WIDTH = 320;
 export function Term({ id, children }: { id: GlossaryId; children: ReactNode }) {
   const entry = GLOSSARY[id];
   const tipId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, above: false });
@@ -44,10 +44,11 @@ export function Term({ id, children }: { id: GlossaryId; children: ReactNode }) 
 
   return (
     <>
-      <button
+      <span
         ref={trigger}
-        type="button"
-        className="term inline p-0 text-inherit [font:inherit]"
+        role="button"
+        tabIndex={0}
+        className="term"
         aria-describedby={open ? tipId : undefined}
         aria-expanded={open}
         onPointerEnter={() => {
@@ -67,9 +68,16 @@ export function Term({ id, children }: { id: GlossaryId; children: ReactNode }) 
           setPinned((value) => !value);
           setOpen(true);
         }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setPinned((value) => !value);
+            setOpen(true);
+          }
+        }}
       >
         {children}
-      </button>
+      </span>
       {open ? (
         <span
           id={tipId}

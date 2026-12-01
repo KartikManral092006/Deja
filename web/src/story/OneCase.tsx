@@ -28,7 +28,8 @@ export function OneCase({
   return (
     <Chapter
       number={5}
-      id="chapter-case"
+      kicker="A real case"
+      id="a-real-case"
       title="One request, four answers"
       intro={
         <>
@@ -45,17 +46,20 @@ export function OneCase({
         </>
       }
     >
-      <article className="panel p-6 sm:p-8">
+      <article className="panel-raised relative overflow-hidden p-6 sm:p-10">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full glow" />
         <p className="text-sm text-ink-3">
           {when(ticket.opened_at)}. Contact: {ticket.contact}.
         </p>
-        <blockquote className="massive mt-4 text-[clamp(1.75rem,3.6vw,3.25rem)] leading-[1.05]">&ldquo;{ticket.message}&rdquo;</blockquote>
+        <blockquote className="heading relative mt-4 max-w-4xl text-[1.625rem] leading-snug text-ink sm:text-[2.25rem]">
+          &ldquo;{ticket.message}&rdquo;
+        </blockquote>
         <button
           type="button"
           onClick={() => {
             onOpenTicket(seed, ticket.ticket_id);
           }}
-          className="mt-4 text-[0.9375rem] font-semibold text-accent underline-offset-4 hover:underline"
+          className="mt-4 text-[0.9375rem] font-semibold text-gold underline-offset-4 hover:underline"
         >
           Read every decision on ticket {ticket.ticket_id}
         </button>
@@ -76,18 +80,19 @@ export function OneCase({
             >
             <SpotlightCard
               theme={theme}
-              intensity={0.12}
+              spotlightColor="rgba(212, 175, 55, 0.22)"
+              intensity={0.4}
               borderGlow={0.4}
-              className={`flex w-full flex-col gap-3 !rounded-[22px] !p-6 ${name === model.lead ? "ring-2 ring-accent/50" : ""}`}
+              className={`flex w-full flex-col gap-3 !rounded-[20px] !p-6 ${name === model.lead ? "ring-1 ring-gold/70" : ""}`}
               style={
                 {
-                  "--spotlight-card-surface": "var(--sheet)",
-                  "--spotlight-card-border": "var(--rule)",
+                  "--spotlight-card-surface": "var(--surface)",
+                  "--spotlight-card-border": "var(--border)",
                   "--spotlight-card-shadow": "var(--shadow)",
                 } as CSSProperties
               }
             >
-              <h3 className="subheading text-xl">{configName(name)}</h3>
+              <h3 className={`subheading text-lg ${name === model.lead ? "text-gold" : "text-ink"}`}>{configName(name)}</h3>
               <p className="text-sm text-ink-3">{CONFIG_SUMMARIES[name]}</p>
               <div>
                 <Stamp tone={VERDICTS[decision.verdict].tone} thunk>

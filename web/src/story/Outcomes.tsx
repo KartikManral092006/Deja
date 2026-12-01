@@ -3,50 +3,67 @@ import { useRef, useState } from "react";
 import { OutcomeFlows } from "@/components/OutcomeFlows";
 import { configName } from "@/content/labels";
 import { scorecards, type Model } from "@/data/model";
-import { count } from "@/lib/format";
+import { count, oneDecimal } from "@/lib/format";
 import { gsap, MOTION_OK, useGSAP } from "@/lib/motion";
 import { ALL_SEEDS } from "@/lib/route";
+import type { Theme } from "@/lib/theme";
 import { Chapter } from "@/story/Chapter";
 
-export function Outcomes({ model }: { model: Model }) {
+export function Outcomes({ model, theme }: { model: Model; theme: Theme }) {
   const [config, setConfig] = useState(model.lead);
-  const lead = scorecards(model, ALL_SEEDS)[model.lead];
-  const naive = model.naive ? scorecards(model, ALL_SEEDS)[model.naive] : undefined;
+  const cards = scorecards(model, ALL_SEEDS);
+  const lead = cards[model.lead];
+  const naive = model.naive ? cards[model.naive] : undefined;
+  const baseline = model.baseline ? cards[model.baseline] : undefined;
   return (
     <Chapter
       number={4}
-      id="chapter-outcomes"
+      kicker="The results"
+      id="the-results"
       title="What happened to every request"
-      intro="Each band below is a group of number-change requests, and its width is how many. Switch configurations to watch the same requests flow differently."
+      intro="Every configuration saw the same customers, attacks and step-up results. Switch configurations to watch the same requests flow differently."
     >
       {lead ? (
-        <div className="mb-16 grid gap-10 lg:grid-cols-2">
+        <div className="mb-10 grid gap-5 md:grid-cols-3">
           <Statement
             value={lead.attack_holds}
-            total={lead.attack_requests}
-            tone="text-ink"
-            line={`attackers stopped at the desk by ${configName(model.lead)}.`}
+            suffix={` / ${count(lead.attack_requests)}`}
+            line={`attackers stopped at the desk by ${configName(model.lead)}${baseline ? `, against ${count(baseline.attack_holds)} with no memory` : ""}.`}
+            emphasis
           />
           <Statement
             value={lead.genuine_holds}
-            total={lead.genuine_requests}
-            tone="text-ink"
-            line={
-              naive
-                ? `genuine customers held by mistake. Naive shared memory held ${count(naive.genuine_holds)}.`
-                : "genuine customers held by mistake."
-            }
+            suffix={` / ${count(lead.genuine_requests)}`}
+            line={`genuine customers held by mistake${naive ? `. Naive shared memory held ${count(naive.genuine_holds)}` : ""}.`}
+          />
+          <Statement
+            value={lead.expected_takeovers}
+            decimals
+            line={`expected takeovers${baseline ? `, against ${oneDecimal(baseline.expected_takeovers)} with no memory` : ""}.`}
           />
         </div>
       ) : null}
-      <OutcomeFlows model={model} scope={ALL_SEEDS} config={config} onConfig={setConfig} />
+      <OutcomeFlows model={model} scope={ALL_SEEDS} config={config} onConfig={setConfig} theme={theme} />
     </Chapter>
   );
 }
 
-function Statement({ value, total, line, tone }: { value: number; total: number; line: string; tone: string }) {
+function Statement({
+  value,
+  suffix = "",
+  line,
+  decimals = false,
+  emphasis = false,
+}: {
+  value: number;
+  suffix?: string;
+  line: string;
+  decimals?: boolean;
+  emphasis?: boolean;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLSpanElement>(null);
+  const format = (number: number) => (decimals ? number.toFixed(1) : String(Math.round(number)));
   useGSAP(
     () => {
       const media = gsap.matchMedia();
@@ -54,22 +71,13 @@ function Statement({ value, total, line, tone }: { value: number; total: number;
         const tally = { value: 0 };
         gsap.to(tally, {
           value,
-          ease: "power2.out",
-          scrollTrigger: { trigger: root.current, start: "top 85%", end: "top 35%", scrub: 0.6 },
+          duration: 1.6,
+          ease: "power3.out",
+          scrollTrigger: { trigger: root.current, start: "top 85%", once: true },
           onUpdate: () => {
-            if (figure.current) figure.current.textContent = String(Math.round(tally.value));
+            if (figure.current) figure.current.textContent = format(tally.value);
           },
         });
-        gsap.from("[data-statement-line]", {
-          y: 30,
-          opacity: 0,
-          duration: 1,
-          ease: "power3.out",
-          scrollTrigger: { trigger: root.current, start: "top 75%", once: true },
-        });
-        return () => {
-          if (figure.current) figure.current.textContent = String(value);
-        };
       });
       return () => {
         media.revert();
@@ -78,14 +86,18 @@ function Statement({ value, total, line, tone }: { value: number; total: number;
     { scope: root, dependencies: [value] },
   );
   return (
-    <div ref={root} className="border-t border-rule pt-6">
-      <p className={`massive text-[clamp(5rem,14vw,13rem)] ${tone}`}>
-        <span ref={figure}>{value}</span>
-        <span className="outline-type text-[0.42em] align-top text-ink-3"> / {total}</span>
+    <div ref={root} className={`panel relative overflow-hidden p-6 ${emphasis ? "border-gold/40" : ""}`}>
+      {emphasis ? <div aria-hidden="true" className="glow pointer-events-none absolute -inset-12 opacity-70" /> : null}
+      <p className="relative flex items-baseline gap-1">
+        <span ref={figure} aria-hidden="true" className={`figure text-[3.5rem] ${emphasis ? "gold-text" : "text-ink"}`}>
+          {format(value)}
+        </span>
+        {suffix ? <span className="figure text-xl text-ink-3">{suffix}</span> : null}
       </p>
-      <p data-statement-line className="prose-measure mt-3 text-[1.25rem] leading-snug text-ink-2">
+      <p className="relative mt-3 text-[0.9375rem] leading-snug text-ink-2">
         <span className="sr-only">
-          {value} of {total}{" "}
+          {format(value)}
+          {suffix}{" "}
         </span>
         {line}
       </p>

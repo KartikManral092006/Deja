@@ -12,14 +12,6 @@ const TONE_FILL: Record<Tone, string> = {
   neutral: "bg-ink-3 text-paper",
 };
 
-const TONE_BORDER: Record<Tone, string> = {
-  good: "border-good",
-  warning: "border-warning",
-  serious: "border-serious",
-  critical: "border-critical",
-  neutral: "border-ink-3",
-};
-
 export function Glyph({ tone, glyph, size = "md" }: { tone: Tone; glyph: string; size?: "sm" | "md" | "lg" }) {
   const dimension = { sm: "h-4 w-4 text-[0.625rem]", md: "h-[1.15rem] w-[1.15rem] text-[0.7rem]", lg: "h-7 w-7 text-sm" }[size];
   return (
@@ -45,8 +37,16 @@ export const OUTCOME_GLYPH: Record<Tone, string> = {
   neutral: "–",
 };
 
+const TONE_PILL: Record<Tone, string> = {
+  good: "border-good/35 bg-good/10",
+  warning: "border-warning/45 bg-warning/12",
+  serious: "border-serious/45 bg-serious/12",
+  critical: "border-critical/40 bg-critical/10",
+  neutral: "border-rule-strong bg-sheet-2",
+};
+
 export function Stamp({ tone, children, thunk = false }: { tone: Tone; children: ReactNode; thunk?: boolean }) {
-  const className = `inline-flex items-center gap-1.5 rounded-md border-[3px] border-double px-2 py-0.5 text-[0.8125rem] font-semibold leading-tight text-ink ${TONE_BORDER[tone]}`;
+  const className = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.8125rem] font-medium leading-none text-ink ${TONE_PILL[tone]}`;
   if (!thunk) {
     return (
       <span className={className}>
@@ -58,10 +58,10 @@ export function Stamp({ tone, children, thunk = false }: { tone: Tone; children:
   return (
     <motion.span
       className={className}
-      initial={{ scale: 2.1, rotate: -16, opacity: 0 }}
-      whileInView={{ scale: 1, rotate: -2.5, opacity: 1 }}
+      initial={{ scale: 1.35, opacity: 0 }}
+      whileInView={{ scale: 1, opacity: 1 }}
       viewport={{ once: true, amount: 0.8 }}
-      transition={{ type: "spring", stiffness: 520, damping: 17, mass: 0.9 }}
+      transition={{ type: "spring", stiffness: 520, damping: 22 }}
     >
       <Glyph tone={tone} glyph={OUTCOME_GLYPH[tone]} size="sm" />
       {children}
@@ -72,8 +72,8 @@ export function Stamp({ tone, children, thunk = false }: { tone: Tone; children:
 export function Badge({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-px text-[0.75rem] leading-5 ${
-        strong ? "border-ink/25 bg-sheet-2 font-semibold text-ink" : "border-rule text-ink-2"
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[0.75rem] leading-5 ${
+        strong ? "border-gold/40 bg-gold/10 font-medium text-ink" : "border-rule bg-sheet-2 text-ink-2"
       }`}
     >
       {children}
@@ -96,9 +96,9 @@ export function Segmented({
 }) {
   const group = useId();
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-ink-2">{label}</span>
-      <div role="group" aria-label={label} className="relative isolate flex flex-wrap rounded-full border border-rule bg-sheet/80 p-1 backdrop-blur">
+    <div className="flex flex-wrap items-center gap-2.5">
+      <span className="text-sm text-ink-3">{label}</span>
+      <div role="group" aria-label={label} className="relative isolate flex flex-wrap rounded-full border border-rule bg-sheet-2 p-0.5">
         {options.map((option) => {
           const pressed = option.value === value;
           return (
@@ -106,19 +106,19 @@ export function Segmented({
               key={option.value}
               type="button"
               aria-pressed={pressed}
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.96 }}
               onClick={() => {
                 onChange(option.value);
               }}
-              className={`relative rounded-full px-3.5 py-1 text-sm transition-colors duration-300 ${
-                pressed ? "font-semibold text-paper" : "text-ink-2 hover:text-ink"
+              className={`relative rounded-full px-3.5 py-1.5 text-sm transition-colors duration-200 ${
+                pressed ? "font-medium text-ink" : "text-ink-3 hover:text-ink"
               }`}
             >
               {pressed ? (
                 <motion.span
                   layoutId={`segment-${group}`}
-                  className="absolute inset-0 -z-10 rounded-full bg-ink"
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 -z-10 rounded-full border border-rule-strong bg-sheet shadow-[var(--shadow-sm)]"
+                  transition={{ type: "spring", stiffness: 460, damping: 36 }}
                 />
               ) : null}
               {option.label}
@@ -131,5 +131,5 @@ export function Segmented({
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-rule px-5 py-8 text-center text-ink-2">{children}</p>;
+  return <p className="rounded-2xl border border-dashed border-rule-strong px-6 py-12 text-center text-sm text-ink-3">{children}</p>;
 }

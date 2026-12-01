@@ -1,26 +1,34 @@
 import { Fragment, useMemo } from "react";
 
+import { EChart } from "@/charts/EChart";
+import { stackOption, type StackRow } from "@/charts/options";
+import { useChartTokens } from "@/charts/tokens";
 import { Badge, Glyph, OUTCOME_GLYPH, Segmented } from "@/components/marks";
-import { Filters, Page, PageIntro } from "@/components/Page";
+import { Page, PageIntro } from "@/components/Page";
 import { Term } from "@/components/Term";
 import { Timeline } from "@/components/Timeline";
+import { Card } from "@/components/ui";
 import type { SeedView, VictimView } from "@/data/console";
 import { configName, storyName } from "@/content/labels";
-import { victimOutcome, type Model } from "@/data/model";
+import { attackFlow, victimOutcome, type Model } from "@/data/model";
 import { count, day, rupees } from "@/lib/format";
 import type { Route } from "@/lib/route";
+import type { Theme } from "@/lib/theme";
 import type { Navigate } from "@/lib/useRoute";
 
 export function AttacksView({
   model,
   route,
   navigate,
+  theme,
 }: {
   model: Model;
   route: Extract<Route, { view: "attacks" }>;
   navigate: Navigate;
+  theme: Theme;
 }) {
   const world = model.data.worlds[route.seed];
+  const tokens = useChartTokens(theme);
   const campaigns = useMemo(() => {
     const groups = new Map<string, VictimView[]>();
     for (const victim of world?.victims ?? []) {
@@ -28,26 +36,46 @@ export function AttacksView({
     }
     return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right));
   }, [world]);
+  const option = useMemo(() => {
+    const rows = model.configs.map((name): StackRow => {
+      const flow = attackFlow(model, name, route.seed);
+      return {
+        name: configName(name),
+        segments: [
+          { label: "Held at the desk", tone: "good", value: flow.held },
+          { label: "Failed the step-up", tone: "warning", value: flow.failed },
+          { label: "Taken over, caught later", tone: "serious", value: flow.stoppedLater },
+          { label: "Robbed", tone: "critical", value: flow.robbed },
+        ],
+      };
+    });
+    return stackOption(tokens, rows);
+  }, [model, route.seed, tokens]);
   if (!world) return null;
 
   return (
     <Page>
-      <PageIntro title="Attacks">
+      <PageIntro
+        title="Attacks"
+        actions={
+          <Segmented
+            label="Seed"
+            options={model.seeds.map((seed) => ({ value: seed, label: seed }))}
+            value={route.seed}
+            onChange={(seed) => {
+              navigate({ view: "attacks", seed, victim: null }, { replace: true });
+            }}
+          />
+        }
+      >
         Every attack victim, and how each configuration&apos;s run ended for them. A <Term id="campaign">campaign</Term> reuses
         a story and some infrastructure across victims, so shared memory can help. A{" "}
         <Term id="control">control campaign</Term> reuses nothing, so it should not. Pick a victim to see their timeline.
       </PageIntro>
-      <Filters>
-        <Segmented
-          label="Seed"
-          options={model.seeds.map((seed) => ({ value: seed, label: seed }))}
-          value={route.seed}
-          onChange={(seed) => {
-            navigate({ view: "attacks", seed, victim: null }, { replace: true });
-          }}
-        />
-      </Filters>
-      <div className="flex flex-col gap-8">
+      <Card title={`How every attack ended on seed ${route.seed}`} description={`${count(world.victims.length)} victims, the same for every configuration`}>
+        <EChart option={option} height={Math.max(220, model.configs.length * 48 + 60)} label={`How every attack ended for each configuration on seed ${route.seed}`} />
+      </Card>
+      <div className="flex flex-col gap-6">
         {campaigns.map(([campaign, victims]) => (
           <Campaign
             key={campaign}
@@ -92,8 +120,8 @@ function Campaign({
   const chosen = victims.find((victim) => `${victim.campaign_id}:${victim.account_id}` === selected);
   return (
     <section className="panel overflow-hidden" aria-labelledby={`campaign-${campaign}`}>
-      <header className="flex flex-wrap items-center gap-2 border-b border-rule px-5 py-4">
-        <h2 id={`campaign-${campaign}`} className="subheading condensed text-xl">
+      <header className="flex flex-wrap items-center gap-2 border-b border-rule bg-sheet-2/40 px-5 py-4">
+        <h2 id={`campaign-${campaign}`} className="subheading condensed text-base text-ink">
           {campaign}
         </h2>
         <Badge strong>{control ? "Control" : "Campaign"}</Badge>

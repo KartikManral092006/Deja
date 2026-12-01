@@ -21,7 +21,7 @@ export function FlatRosette({ colors }: { colors: RingColors }) {
           ))}
         </g>
       ))}
-      <circle r={7} fill={colors.ink} />
+      <circle r={7} fill={colors.core} />
     </svg>
   );
 }

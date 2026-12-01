@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
 
+import { EChart } from "@/charts/EChart";
+import { barOption, type BarRow } from "@/charts/options";
+import { useChartTokens, type ChartTokens } from "@/charts/tokens";
+
 import { Empty, Segmented } from "@/components/marks";
+import { Card } from "@/components/ui";
 import { MemoryCard } from "@/components/MemoryCard";
 import { Filters, Page, PageIntro, Section } from "@/components/Page";
 import { Term } from "@/components/Term";
@@ -8,6 +13,7 @@ import { configName, PACK_NAMES, PACK_ROLES } from "@/content/labels";
 import { conversationsStored, packSummaries, type Model, type PackSummary } from "@/data/model";
 import { count, times } from "@/lib/format";
 import type { Route } from "@/lib/route";
+import type { Theme } from "@/lib/theme";
 import type { Navigate } from "@/lib/useRoute";
 
 const PAGE = 60;
@@ -24,11 +30,14 @@ export function MemoryView({
   model,
   route,
   navigate,
+  theme,
 }: {
   model: Model;
   route: Extract<Route, { view: "memory" }>;
   navigate: Navigate;
+  theme: Theme;
 }) {
+  const tokens = useChartTokens(theme);
   const config = route.config ?? (model.memoryConfigs.includes(model.lead) ? model.lead : model.memoryConfigs[0]);
   const [pack, setPack] = useState("all");
   const [showAll, setShowAll] = useState(false);
@@ -98,6 +107,7 @@ export function MemoryView({
           <PackCard key={summary.pack} summary={summary} conversations={conversations} trustSplit={trustSplit} />
         ))}
       </div>
+      <RecallChart packs={packs} tokens={tokens} />
       {extracted > 0 ? (
         <p className="prose-measure mt-6 rounded-xl border-l-4 border-critical bg-sheet px-5 py-4 text-ink">
           {count(extracted)} memories recalled in this run were extracted from customer conversations and stored with no author
@@ -150,6 +160,36 @@ export function MemoryView({
         ) : null}
       </Section>
     </Page>
+  );
+}
+
+const PACK_COLOR: Record<string, keyof ChartTokens["trust"] | null> = {
+  patterns: "pattern",
+  desk: "observed",
+  intake: "claim",
+  transcripts: "transcript",
+  shared: null,
+};
+
+function RecallChart({ packs, tokens }: { packs: readonly PackSummary[]; tokens: ChartTokens }) {
+  const option = useMemo(() => {
+    const rows = packs.map((summary): BarRow => {
+      const trust = PACK_COLOR[summary.pack];
+      return {
+        name: PACK_NAMES[summary.pack] ?? summary.pack,
+        value: summary.recalled,
+        label: count(summary.recalled),
+        detail: `Recalled ${times(summary.recalled)} and cited ${times(summary.cited)} across this seed`,
+        lead: false,
+        color: trust ? tokens.trust[trust] : tokens.other,
+      };
+    });
+    return barOption(tokens, rows, Math.max(1, ...packs.map((summary) => summary.recalled)));
+  }, [packs, tokens]);
+  return (
+    <Card title="How often each datapack was read" description="Every time an agent recalled a memory from it, on this seed">
+      <EChart option={option} height={Math.max(140, packs.length * 46)} label="How often each datapack was recalled" />
+    </Card>
   );
 }
 

@@ -48,7 +48,6 @@ export default function Rosette({
       className={`relative ${interactive ? "cursor-grab touch-pan-y active:cursor-grabbing" : ""} ${className}`}
       role="img"
       aria-label={label}
-      data-cursor={interactive ? "Drag" : undefined}
       onPointerDown={(event) => {
         if (!interactive || event.pointerType !== "mouse") return;
         gsap.killTweensOf(drag.current);
@@ -201,7 +200,7 @@ function RosetteScene({
       ))}
       <mesh>
         <circleGeometry args={[0.07, 48]} />
-        <meshBasicMaterial ref={core} color={colors.ink} transparent />
+        <meshBasicMaterial ref={core} color={colors.core} transparent />
       </mesh>
       {interactive ? (
         <mesh

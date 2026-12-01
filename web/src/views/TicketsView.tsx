@@ -93,7 +93,7 @@ export function TicketsView({
             onChange={(event) => {
               setOnlyDisagree(event.target.checked);
             }}
-            className="h-4 w-4 accent-[var(--accent)]"
+            className="h-4 w-4 accent-[var(--gold)]"
           />
           Only where configurations disagree
         </label>
@@ -193,12 +193,11 @@ function TicketRow({
     <button
       ref={row}
       type="button"
-      data-cursor="Open"
       aria-current={current ? "true" : undefined}
       onClick={() => {
         onPick(ticket.ticket_id);
       }}
-      className={`group relative rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 ease-[var(--ease-cinema)] ${
+      className={`group relative rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 ease-[var(--ease-out)] ${
         current
           ? "border-accent bg-sheet shadow-[var(--shadow)]"
           : "border-rule bg-sheet/60 hover:-translate-y-0.5 hover:border-ink-3 hover:bg-sheet hover:shadow-[var(--shadow)]"
@@ -206,7 +205,7 @@ function TicketRow({
     >
       <span
         aria-hidden="true"
-        className={`absolute top-3 bottom-3 left-0 w-[3px] origin-top rounded-full bg-accent transition-transform duration-500 ease-[var(--ease-cinema)] ${
+        className={`absolute top-3 bottom-3 left-0 w-[3px] origin-top rounded-full bg-accent transition-transform duration-500 ease-[var(--ease-out)] ${
           current ? "scale-y-100" : "scale-y-0 group-hover:scale-y-100"
         }`}
       />

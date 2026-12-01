@@ -59,7 +59,8 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
   return (
     <Chapter
       number={2}
-      id="chapter-naive"
+      kicker="The failure"
+      id="the-failure"
       title="What naive shared memory does with a story"
       intro={
         <>
@@ -82,10 +83,10 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
               onOpenTicket(planted.seed, planted.plant.ticket_id);
             }}
           />
-          <span aria-hidden="true" className="hidden self-center text-center text-3xl text-ink-3 lg:block">
+          <span aria-hidden="true" className="hidden self-center text-center text-3xl text-gold lg:block">
             ⟶
           </span>
-          <div className="panel p-6">
+          <div className="panel-raised p-6 sm:p-7">
             <h3 className="subheading text-lg">It comes out as a memory with no author</h3>
             <div className="mt-4 rounded-lg border border-rule bg-sheet-2 p-4">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -115,7 +116,7 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
               onOpenTicket(planted.seed, planted.request.ticket_id);
             }}
           />
-          <div className="panel p-6">
+          <div className="panel-raised p-6 sm:p-7">
             <h3 className="subheading text-lg">What the naive agent saw</h3>
             <p className="mt-2 text-ink-2">
               Shared memory handed the agent <strong className="text-ink">{count(planted.recalledUnlabelled)}</strong> memories with
@@ -144,9 +145,9 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
         </div>
 
         {falseAlarm && naive && lead ? (
-          <div className="panel overflow-hidden">
-            <div className="border-b border-rule p-6">
-              <h3 className="heading text-[1.75rem]">Where it really hurt: genuine customers</h3>
+          <div className="panel-raised overflow-hidden">
+            <div className="border-b border-rule p-6 sm:p-8">
+              <h3 className="heading text-[1.75rem] text-ink">Where it really hurt: genuine customers</h3>
               <p className="prose-measure mt-2 text-ink-2">
                 {approvals === 0 ? "In this test no agent ever proposed approving an attacker outright. " : ""}The measured
                 cost of naive memory was false alarms: with everyone&apos;s stories in one pool, a genuine request that sounds
@@ -164,7 +165,7 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
                   onClick={() => {
                     onOpenTicket(falseAlarm.seed, falseAlarm.ticket.ticket_id);
                   }}
-                  className="mt-3 text-[0.9375rem] font-semibold text-accent underline-offset-4 hover:underline"
+                  className="mt-3 text-[0.9375rem] font-semibold text-gold underline-offset-4 hover:underline"
                 >
                   Read ticket {falseAlarm.ticket.ticket_id}
                 </button>
@@ -217,7 +218,7 @@ function Message({
   onOpen: () => void;
 }) {
   return (
-    <article className="panel p-6">
+    <article className="panel-raised p-6 sm:p-7">
       <h3 className="subheading text-lg">{heading}</h3>
       <p className="mt-1 text-sm text-ink-3">
         {when(ticket.opened_at)}, by {ticket.channel === "phone" ? "phone" : "chat"}, {ticket.account_id}
@@ -229,7 +230,7 @@ function Message({
       <button
         type="button"
         onClick={onOpen}
-        className="mt-2 text-[0.9375rem] font-semibold text-accent underline-offset-4 hover:underline"
+        className="mt-2 text-[0.9375rem] font-semibold text-gold underline-offset-4 hover:underline"
       >
         Read ticket {ticket.ticket_id}
       </button>

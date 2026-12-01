@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { TrustRing } from "@/lib/guilloche";
 import type { Theme } from "@/lib/theme";
 
-export type RingColors = Record<TrustRing, string> & { ink: string };
+export type RingColors = Record<TrustRing, string> & { ink: string; core: string };
 
 export const RING_TOKENS: Record<TrustRing | "ink", string> = {
   patterns: "--trust-pattern",
@@ -22,6 +22,7 @@ function read(): RingColors {
     claims: value(RING_TOKENS.claims),
     transcripts: value(RING_TOKENS.transcripts),
     ink: value(RING_TOKENS.ink),
+    core: value("--gold"),
   };
 }
 
