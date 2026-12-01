@@ -9,9 +9,33 @@ Deja runs the support, risk and case agents on one [Meko](https://mekodata.ai) m
 - a customer's claim can never approve a risky action;
 - scams an analyst confirms become shared patterns, so every agent recognises them even when the wording changes.
 
+**[Open the analyst console](https://kartikmanral092006.github.io/Deja/)** to see every decision on the three evaluation seeds, the memories behind it, and how each configuration scored. It runs in the browser with nothing to install.
+
 Built for **ContextCon: Remember Everything**, Theme 3 (fraud detection), borrowing from Theme 2 (support), Theme 7 (auditability) and Theme 8 (token efficiency).
 
-> **Status:** Phase 4 of 7. The synthetic world, the agents, both memory backends and the evaluation harness are built and tested. Real model runs, the analyst console and the final evaluation come next.
+> **Status:** the synthetic world, the agents, both memory backends, the evaluation harness and the analyst console are built and tested. The results below use the local memory stand-in. On Meko, a tiny-world smoke run of Deja has passed; full evaluation runs on Meko come next.
+
+## Results
+
+Three evaluation seeds (101 to 103), pooled: 116 attacker requests to change a number, 138 genuine ones and 190 help tickets. The agents use `qwen3:4b-instruct` locally at temperature 0, and memory is the local stand-in.
+
+| Measure | A: Scripted | B: No memory | C: Naive memory | D: Deja |
+|---|---|---|---|---|
+| Attackers held at the desk (higher is better) | 0 of 116 (0%) | 17 of 116 (15%) | 87 of 116 (75%) | **97 of 116 (84%)** |
+| Genuine customers held (lower is better) | 0 of 138 (0%) | 19 of 138 (14%) | 64 of 138 (46%) | **12 of 138 (9%)** |
+| Expected takeovers (lower is better) | 34.8 | 29.7 | 8.7 | **5.7** |
+| Help tickets fixed | 48 of 190 (25%) | 109 of 190 (57%) | 134 of 190 (71%) | **145 of 190 (76%)** |
+| Help issues only memory can fix | 0 of 62 | 0 of 62 | 21 of 62 | **30 of 62** |
+| Model tokens | 0 | 202,245 | 416,705 | 295,743 |
+
+- **Naive memory stops attackers by holding many genuine customers too.** C holds 75% of attackers but also 46% of genuine customers. Its memory keeps every customer's story with no author or trust label, so the model can't tell a verified fact from another customer's claim.
+- **Deja holds more attackers than C (97 against 87) and far fewer genuine customers (12 against 64).** The code gate added 38 of Deja's 97 attacker holds and never held a genuine customer. Deja's strongest signal is a bank observation on the same account: every attacker request with one was held (81 of 81).
+- **Confirmed scam patterns add a small, consistent layer.** With patterns kept out of the prompt (`D-no-patterns`), 94 attackers are held instead of 97 and expected takeovers rise from 5.7 to 6.6. Genuine customers are unaffected: no genuine request was ever shown a pattern.
+- **Planted stories never got an attacker approved.** No model proposed approving an attack in any configuration. In this world, naive memory's harm is false holds, not takeovers.
+- **Memory costs tokens, Deja's less than naive memory's.** C uses 2.1 times B's tokens and Deja 1.46 times, so Deja uses 29% fewer tokens than C.
+- **Expected takeovers** count attackers approved outright plus 30% of those sent to a step-up check, the rate at which attackers pass one. Money lost depends on which attackers happened to pass their pre-drawn check, so it isn't used to compare configurations.
+
+**Limits:** one small local model, synthetic data, three seeds and no confidence intervals. These numbers come from the local memory stand-in; the same comparison on Meko is the next step.
 
 ## Setup
 
@@ -101,7 +125,7 @@ Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) 
 
 ## Analyst console
 
-`deja console` turns saved runs into a static web page. Open `site/index.html` in any browser; there is no server and nothing to install.
+`deja console` turns saved runs into a static web page. Open `site/index.html` in any browser; there is no server and nothing to install. The console for the three evaluation seeds is [published online](https://kartikmanral092006.github.io/Deja/).
 
 ```bash
 uv run deja console --split eval --seed 101 --seed 102 --seed 103
@@ -113,7 +137,7 @@ open site/index.html
 - **Attacks:** every victim, how each configuration's run ended for them (held at the desk, failed the step-up, taken over, or robbed), and their timeline from probe to cash-out.
 - **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them.
 
-A link can open one view directly: `site/index.html#tickets/103/tkt_0028` shows an attack that the code gate held while B and C lost ₹8,200. The command takes the same `--world`, `--backend` and `--provider` options as `compare`.
+A link can open one view directly: [`#tickets/103/tkt_0028`](https://kartikmanral092006.github.io/Deja/#tickets/103/tkt_0028) shows an attack that the code gate held while B and C lost ₹8,200. The command takes the same `--world`, `--backend` and `--provider` options as `compare`.
 
 ## What the generator simulates
 
