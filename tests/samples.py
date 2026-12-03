@@ -35,6 +35,8 @@ CASE = CaseReport(
     devices=frozenset(),
     networks=frozenset(),
     payees=frozenset(),
+    confirmed_at=MOMENT,
+    trigger="hold",
 )
 
 ACCOUNT = Account(

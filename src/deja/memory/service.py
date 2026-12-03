@@ -93,7 +93,7 @@ class Memory:
             )
         )
 
-    async def remember_case(self, case: CaseReport) -> None:
+    async def remember_case(self, case: CaseReport, case_file: str | None = None) -> None:
         await self._store(
             MemoryRecord(
                 pack=self._layout.patterns,
@@ -101,6 +101,7 @@ class Memory:
                 trust=self._trust(Trust.CONFIRMED),
                 account_id=case.account_id,
                 source=case.source,
+                case_file=case_file,
             )
         )
 

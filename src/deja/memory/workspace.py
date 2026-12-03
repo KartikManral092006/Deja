@@ -4,8 +4,9 @@ from types import TracebackType
 from typing import Protocol, Self
 
 from deja.meko.client import DatapackSummary, MekoError
+from deja.meko.retry import DEFAULT_RETRY, RetryPolicy
 from deja.memory.layout import MemoryLayout
-from deja.memory.meko import DEFAULT_RETRY, MEMORY_AGENT_ID, MekoBackend, MekoCalls, RetryPolicy
+from deja.memory.meko import MEMORY_AGENT_ID, MekoBackend, MekoCalls
 from deja.memory.records import Pack
 
 

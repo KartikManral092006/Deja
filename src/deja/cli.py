@@ -25,6 +25,7 @@ from deja.runtime.session import (
     load_runs,
     meko_usage,
     run_path,
+    uses_meko,
 )
 from deja.settings import MissingSettingError, Provider, Settings
 from deja.storage.jsonl import read_dataset, write_dataset
@@ -97,7 +98,9 @@ def run(
     ] = None,
     backend: Annotated[
         BackendName,
-        typer.Option(help="Memory for C and D: local (no quota) or meko (lifetime quota)."),
+        typer.Option(
+            help="Context layer for B, C and D: local (no quota) or meko (lifetime quota)."
+        ),
     ] = BackendName.LOCAL,
     keep_datapacks: Annotated[
         bool, typer.Option(help="Keep the run's Meko datapacks so they can be inspected later.")
@@ -149,10 +152,11 @@ def quota_costs(
             f"calls {provider.value} up to {len(dataset.tickets)} times, "
             f"about {estimated_tokens(dataset):,} tokens before caching"
         )
-    if config.uses_memory and backend is BackendName.MEKO:
+    if uses_meko(config, backend):
         usage = meko_usage(config, dataset)
         costs.append(
-            f"makes about {usage.searches} Meko memory searches and "
+            f"makes about {usage.searches} Meko memory searches, "
+            f"{usage.knowledge_searches} knowledge-base searches and "
             f"{usage.conversation_messages} conversation messages from a lifetime quota"
         )
     return costs
@@ -171,7 +175,7 @@ def compare(
         Provider | None, typer.Option(help="Compare runs made with this provider's model.")
     ] = None,
     backend: Annotated[
-        BackendName, typer.Option(help="Compare C and D runs made on this memory backend.")
+        BackendName, typer.Option(help="Compare B, C and D runs made on this context layer.")
     ] = BackendName.LOCAL,
 ) -> None:
     """Compare every configuration that has been run on one or more datasets."""
@@ -200,7 +204,7 @@ def build_console(
         Provider | None, typer.Option(help="Show runs made with this provider's model.")
     ] = None,
     backend: Annotated[
-        BackendName, typer.Option(help="Show C and D runs made on this memory backend.")
+        BackendName, typer.Option(help="Show B, C and D runs made on this context layer.")
     ] = BackendName.LOCAL,
     out: Annotated[Path, typer.Option(help="Directory for the console's data file.")] = Path(
         "site"

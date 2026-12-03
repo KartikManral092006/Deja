@@ -67,6 +67,7 @@ class LocalBackend:
                 score=score,
                 trust=self._records[memory_id].trust,
                 account_id=self._records[memory_id].account_id,
+                case_file=self._records[memory_id].case_file,
             )
             for memory_id, score in self._indexes[pack].search(query, limit, MIN_SCORE)
         ]

@@ -14,6 +14,7 @@ class RecalledMemory(Record):
     trust: Trust | None = None
     cited: bool = False
     text: str = ""
+    case_file: str | None = None
 
 
 class StoredMemory(Record):
@@ -23,6 +24,7 @@ class StoredMemory(Record):
     trust: Trust | None = None
     account_id: str | None = None
     source: str | None = None
+    case_file: str | None = None
 
 
 class TicketRecord(Record):
@@ -53,6 +55,7 @@ class CaseRecord(Record):
     account_id: str
     confirmed_at: AwareDatetime
     trigger: str
+    case_file: str | None = None
 
 
 class RunLog(Record):

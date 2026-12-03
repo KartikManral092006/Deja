@@ -16,6 +16,7 @@ from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import Split, WorldSize
 from deja.llm.base import Message
 from deja.llm.cache import CachedLanguageModel
+from deja.meko.bank import BANK_DATAPACK
 from deja.memory.layout import TRUST_SPLIT
 from deja.memory.local import LocalBackend
 from deja.memory.records import Pack
@@ -207,6 +208,24 @@ def test_run_log_keeps_what_was_stored_and_why_each_decision_was_made(
     assert {record.reason for record in approvals} == {"the caller sounds genuine"}
 
 
+def test_recalled_patterns_cite_the_case_file_behind_them(small_dataset: Dataset) -> None:
+    log = run_config(small_dataset, ConfigName.D, FakeLanguageModel(), LocalBackend())
+    filed = {case.case_file for case in log.cases}
+    stored = {memory.text: memory.case_file for memory in log.stored_memories}
+    recalled = [
+        memory
+        for record in log.tickets
+        for memory in record.memories
+        if memory.pack is Pack.PATTERNS
+    ]
+    assert None not in filed
+    assert recalled
+    for memory in recalled:
+        assert memory.case_file is not None
+        assert memory.case_file == stored[memory.text]
+        assert memory.case_file in filed
+
+
 def test_config_d_stops_more_attacks_than_c_with_the_same_model(small_dataset: Dataset) -> None:
     naive = score(
         run_config(small_dataset, ConfigName.C, FakeLanguageModel(), LocalBackend()),
@@ -334,29 +353,81 @@ def test_cli_runs_and_compares_a_tiny_world_apart_from_the_full_one(tmp_path: Pa
     assert full.exit_code == 1
 
 
-def test_meko_runs_get_their_own_folder_only_when_they_use_memory() -> None:
+def test_model_runs_on_meko_get_their_own_folder_and_the_scripted_baseline_does_not() -> None:
     meko = BackendName.MEKO
-    on_meko = run_path(Path("runs"), ConfigName.D, Split.DEV, 7, "qwen3:4b-instruct", backend=meko)
-    no_memory = run_path(
-        Path("runs"), ConfigName.B, Split.DEV, 7, "qwen3:4b-instruct", backend=meko
-    )
+    model = "qwen3:4b-instruct"
+    on_meko = run_path(Path("runs"), ConfigName.D, Split.DEV, 7, model, backend=meko)
+    no_memory = run_path(Path("runs"), ConfigName.B, Split.DEV, 7, model, backend=meko)
+    scripted = run_path(Path("runs"), ConfigName.A, Split.DEV, 7, model, backend=meko)
     assert on_meko == Path("runs/qwen3-4b-instruct-meko/D-dev-seed-7.json")
-    assert no_memory == Path("runs/qwen3-4b-instruct/B-dev-seed-7.json")
+    assert no_memory == Path("runs/qwen3-4b-instruct-meko/B-dev-seed-7.json")
+    assert scripted == Path("runs/scripted/A-dev-seed-7.json")
 
 
 def test_config_d_runs_on_meko_within_its_estimate_and_cleans_up(small_dataset: Dataset) -> None:
     meko = FakeMeko()
     log = asyncio.run(
-        run_on_meko(ConfigName.D, small_dataset, FakeLanguageModel(), meko, retry=NO_WAIT)
+        run_on_meko(
+            ConfigName.D,
+            small_dataset,
+            FakeLanguageModel(),
+            meko,
+            retry=NO_WAIT,
+            uploader=meko.upload,
+        )
     )
     usage = meko_usage(ConfigName.D, small_dataset)
     assert log.backend == "meko"
     assert len(meko.tools("memory_search")) == usage.searches
+    assert len(meko.tools("knowledgebase_search")) == usage.knowledge_searches
     assert len(meko.tools("conversation_add_message")) == usage.conversation_messages
+    assert log.backend_calls["knowledgebase_search"] == usage.knowledge_searches
     used = {arguments["datapack_id"] for arguments in meko.tools("memory_add")}
     assert used <= set(meko.deleted)
     assert len(meko.deleted) == len(TRUST_SPLIT.packs)
-    assert (meko.datapacks, log.kept_datapacks) == ({}, {})
+    assert (list(meko.datapacks.values()), log.kept_datapacks) == ([BANK_DATAPACK], {})
+
+
+def test_config_d_on_meko_files_every_case_it_remembers(small_dataset: Dataset) -> None:
+    meko = FakeMeko()
+    log = asyncio.run(
+        run_on_meko(
+            ConfigName.D,
+            small_dataset,
+            FakeLanguageModel(),
+            meko,
+            retry=NO_WAIT,
+            uploader=meko.upload,
+        )
+    )
+    patterns = [memory for memory in log.stored_memories if memory.pack is Pack.PATTERNS]
+    assert patterns
+    assert {memory.case_file for memory in patterns} <= set(meko.artifacts)
+    assert {case.case_file for case in log.cases} == set(meko.artifacts)
+    bank = next(iter(meko.datapacks))
+    assert {put["datapack_id"] for put in meko.tools("artifact_put")} == {bank}
+
+
+def test_config_b_on_meko_reads_runbooks_from_the_bank_and_keeps_no_memory(
+    small_dataset: Dataset,
+) -> None:
+    meko = FakeMeko()
+    log = asyncio.run(
+        run_on_meko(
+            ConfigName.B,
+            small_dataset,
+            FakeLanguageModel(),
+            meko,
+            retry=NO_WAIT,
+            uploader=meko.upload,
+        )
+    )
+    usage = meko_usage(ConfigName.B, small_dataset)
+    assert (usage.searches, usage.conversation_messages) == (0, 0)
+    assert len(meko.tools("knowledgebase_search")) == usage.knowledge_searches > 0
+    assert not meko.tools("memory_add")
+    assert not meko.tools("artifact_put")
+    assert (log.backend, list(meko.datapacks.values())) == ("meko", [BANK_DATAPACK])
 
 
 def test_kept_meko_datapacks_are_named_for_the_run_and_logged(small_dataset: Dataset) -> None:
@@ -369,9 +440,12 @@ def test_kept_meko_datapacks_are_named_for_the_run_and_logged(small_dataset: Dat
             meko,
             keep_datapacks=True,
             retry=NO_WAIT,
+            uploader=meko.upload,
         )
     )
-    [(datapack_id, name)] = meko.datapacks.items()
+    [(datapack_id, name)] = [
+        (datapack_id, name) for datapack_id, name in meko.datapacks.items() if name != BANK_DATAPACK
+    ]
     assert log.kept_datapacks == {"shared": datapack_id}
     assert name.startswith("deja-C-dev-seed-5-")
     assert name.endswith("-shared")
@@ -383,8 +457,9 @@ def test_cli_asks_before_spending_meko_quota(tmp_path: Path, small_dataset: Data
         ["run", "--config", "D", "--seed", "5", "--backend", "meko", "--out", str(tmp_path)],
     )
     output = " ".join(result.output.split())
-    searches = meko_usage(ConfigName.D, small_dataset).searches
+    usage = meko_usage(ConfigName.D, small_dataset)
     assert result.exit_code == 1
-    assert f"about {searches} Meko memory searches" in output
+    assert f"about {usage.searches} Meko memory searches" in output
+    assert f"{usage.knowledge_searches} knowledge-base searches" in output
     assert "--yes" in output
     assert not list(tmp_path.iterdir())

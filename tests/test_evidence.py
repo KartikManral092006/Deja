@@ -74,7 +74,7 @@ def test_analyst_writes_cases_as_signatures() -> None:
         city="Lucknow",
     )
     case = Analyst({ACCOUNT.account_id: ACCOUNT}).investigate(
-        ACCOUNT.account_id, MOMENT, [PLANT, login, CHANGE], CHANGE, PLANT
+        ACCOUNT.account_id, MOMENT, [PLANT, login, CHANGE], CHANGE, PLANT, trigger="hold"
     )
     assert case.text.startswith("Confirmed scam signature on acc_00015: numbers +966583652961")
     assert "IP ranges 42.111.56." in case.text

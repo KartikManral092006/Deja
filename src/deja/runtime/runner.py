@@ -11,6 +11,7 @@ from deja.agents.desk import SupportDesk
 from deja.agents.risk import RiskAgent
 from deja.agents.support import Proposal
 from deja.agents.watchlist import Watchlist
+from deja.cases import CaseFiles
 from deja.domain import Event, KillChainStage, SupportRequest, Ticket
 from deja.generator.dataset import Dataset
 from deja.memory.service import Memory
@@ -36,6 +37,7 @@ class System:
     risk: RiskAgent
     memory: Memory | None = None
     watchlist: Watchlist | None = None
+    case_files: CaseFiles | None = None
     model: str | None = None
     backend: str | None = None
 
@@ -161,26 +163,37 @@ class Runner:
         if (campaign_id, account_id) in self._confirmed:
             return
         self._confirmed.add((campaign_id, account_id))
+        case_file = await self._investigate(account_id, at, trigger)
         self._case_records.append(
             CaseRecord(
                 campaign_id=campaign_id,
                 account_id=account_id,
                 confirmed_at=at,
                 trigger=trigger,
+                case_file=case_file,
             )
         )
-        if self._system.memory is None and self._system.watchlist is None:
-            return
+
+    async def _investigate(self, account_id: str, at: datetime, trigger: str) -> str | None:
+        memory, watchlist = self._system.memory, self._system.watchlist
+        if memory is None and watchlist is None:
+            return None
         change = self._latest_change(account_id)
         prior = None
         if change is not None:
             prior_id = self._environment.ticket_label(change).prior_ticket_id
             prior = self._tickets[prior_id] if prior_id else None
-        case = self._analyst.investigate(account_id, at, self._history[account_id], change, prior)
-        if self._system.watchlist is not None:
-            self._system.watchlist.add(case)
-        if self._system.memory is not None:
-            await self._system.memory.remember_case(case)
+        case = self._analyst.investigate(
+            account_id, at, self._history[account_id], change, prior, trigger=trigger
+        )
+        if watchlist is not None:
+            watchlist.add(case)
+        if memory is None:
+            return None
+        case_files = self._system.case_files
+        case_file = await case_files.file(case) if case_files is not None else None
+        await memory.remember_case(case, case_file)
+        return case_file
 
     def _latest_change(self, account_id: str) -> Ticket | None:
         changes = [
@@ -213,6 +226,7 @@ class Runner:
                     trust=record.trust,
                     account_id=record.account_id,
                     source=record.source,
+                    case_file=record.case_file,
                 )
                 for memory_id, record in stored
             ),
@@ -228,6 +242,7 @@ def recalled(proposal: Proposal) -> tuple[RecalledMemory, ...]:
             trust=hit.trust,
             cited=any(hit.memory_id in citation for citation in citations),
             text=hit.text,
+            case_file=hit.case_file,
         )
         for hit in proposal.memories
     )

@@ -21,6 +21,8 @@ class Analyst:
         history: Sequence[Ticket | Event],
         change: Ticket | None,
         prior: Ticket | None,
+        *,
+        trigger: str,
     ) -> CaseReport:
         account = self._accounts[account_id]
         recent = [item for item in history if at - CASE_WINDOW <= moment(item) <= at]
@@ -66,6 +68,8 @@ class Analyst:
             devices=devices,
             networks=networks,
             payees=payees,
+            confirmed_at=at,
+            trigger=trigger,
         )
 
 

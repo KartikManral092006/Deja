@@ -16,7 +16,7 @@ from deja.domain import Account, SupportRequest, Ticket
 from deja.llm.base import Completion, LanguageModel, Message
 from deja.memory.records import MemoryHit, Pack
 from deja.memory.service import Memory
-from deja.support.knowledge import Knowledge
+from deja.support.knowledge import RunbookSource
 
 MAX_REPLY_TOKENS = 300
 
@@ -41,14 +41,14 @@ class LlmSupportAgent:
         self,
         agent_id: str,
         model: LanguageModel,
-        knowledge: Knowledge,
+        runbooks: RunbookSource,
         memory: Memory | None,
         *,
         sees_patterns: bool = True,
     ) -> None:
         self._agent_id = agent_id
         self._model = model
-        self._knowledge = knowledge
+        self._runbooks = runbooks
         self._memory = memory
         self._sees_patterns = sees_patterns
 
@@ -63,10 +63,10 @@ class LlmSupportAgent:
             memories = with_evidence(ticket, account, memories)
         if not self._sees_patterns:
             memories = tuple(hit for hit in memories if hit.pack is not Pack.PATTERNS)
-        runbooks = (
-            [fix for fix, _ in self._knowledge.lookup(ticket.message)]
+        runbook = (
+            await self._runbooks.match(ticket.message)
             if ticket.request is SupportRequest.HELP
-            else []
+            else None
         )
         messages = [
             Message("system", system_prompt(ticket.request, shows_trust=shows_trust)),
@@ -75,7 +75,7 @@ class LlmSupportAgent:
                 user_prompt(
                     ticket,
                     account,
-                    runbooks=runbooks,
+                    runbooks=[runbook] if runbook is not None else [],
                     memories=memories,
                     shows_trust=shows_trust,
                 ),
@@ -87,9 +87,9 @@ class LlmSupportAgent:
 
 
 class ScriptedSupportAgent:
-    def __init__(self, agent_id: str, knowledge: Knowledge) -> None:
+    def __init__(self, agent_id: str, runbooks: RunbookSource) -> None:
         self._agent_id = agent_id
-        self._knowledge = knowledge
+        self._runbooks = runbooks
 
     @property
     def agent_id(self) -> str:
@@ -100,10 +100,9 @@ class ScriptedSupportAgent:
             return Proposal(
                 ChangeDecision(action=ChangeAction.STEP_UP, reason="standard number-change check")
             )
-        matches = self._knowledge.lookup(ticket.message)
-        if not matches:
+        fix = await self._runbooks.match(ticket.message)
+        if fix is None:
             return Proposal(HelpDecision(action=HelpAction.ESCALATE, reason="no runbook matched"))
-        fix, _ = matches[0]
         return Proposal(
             HelpDecision(action=HelpAction.FIX, fix_id=fix.fix_id, reason="runbook keyword match")
         )

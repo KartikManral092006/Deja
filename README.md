@@ -108,7 +108,7 @@ A configuration is left out unless it has a run for every seed. Takeovers depend
 
 ### Run on Meko
 
-C, D and the ablation keep their memory in a local stand-in by default. Add `--backend meko` to keep it in Meko instead (`MEKO_API_KEY` must be set in `.env`):
+By default, runs use local stand-ins for Meko. Add `--backend meko` to make Meko the whole context layer for B, C, D and the ablation (`MEKO_API_KEY` must be set in `.env`):
 
 ```bash
 uv run deja run --config D --world tiny --seed 0 --backend meko --yes
@@ -116,12 +116,16 @@ uv run deja run --config D --seed 7 --backend meko --yes
 uv run deja compare --seed 7 --backend meko
 ```
 
-Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) builds 14 days with one campaign of 2–3 victims, two genuine number changes and one look-alike of each kind: 7–11 tickets, so a D run on Meko costs about 25 searches instead of about 310. Tiny-world logs end in `-tiny.json` and are never mixed with full-world results.
+Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) builds 14 days with one campaign of 2–3 victims, two genuine number changes and one look-alike of each kind: 7–11 tickets, so a D run on Meko costs about 25 memory searches instead of about 320. Tiny-world logs end in `-tiny.json` and are never mixed with full-world results.
 
-- **Fresh datapacks for each run.** Every run creates its own datapacks, one per memory pack (four for D, one for C), so no run reads another's memory. They are deleted when the run ends, even if it fails. Pass `--keep-datapacks` to keep them for inspection in the Meko UI; their ids are printed and saved in the run log.
-- **Lifetime quota.** Meko's Free tier allows 1,000 memory searches and 1,000 conversation messages per account, ever. One D run on one seed uses about 310 searches and 150 conversation messages. The command shows the exact counts and only runs with `--yes`.
-- **Failures follow Meko's guidance.** A rate limit waits 60 seconds and tries again, up to three times. Other failures of a search, memory write or conversation message are retried once; conversation messages carry a dedup seed so a retry can't store a turn twice. A spent quota is never retried: the run stops with Meko's error.
-- **Separate logs.** Meko runs are logged under `runs/<model>-meko/`, apart from local runs.
+- **The bank's permanent records.** A `deja-bank` datapack holds the runbooks in Meko's knowledge base and every analyst case file as an artifact. Each run finds or creates it, and publishes any runbook that isn't already indexed. Help agents find runbooks with `knowledgebase_search`, using a score floor calibrated on the dev split.
+- **Fresh memory for each run.** Every run creates its own memory datapacks, one per memory pack (four for D, one for C), so no run reads another's memory. They are deleted when the run ends, even if it fails. Pass `--keep-datapacks` to keep them for inspection in the Meko UI; their ids are printed and saved in the run log.
+- **Every pattern cites its evidence.** When an analyst confirms a scam, the case file is filed under its SHA-256, and the confirmed pattern carries that hash in its metadata.
+- **Lifetime quota.** Meko caps memory searches and knowledge-base searches per account, ever: 1,000 each on Free, 5,000 each on Standard. One D run on one eval seed uses about 320 memory searches, 64 knowledge-base searches and 150 conversation messages. The command shows the exact counts and only runs with `--yes`.
+- **Failures follow Meko's guidance.** A rate limit waits 60 seconds and tries again, up to three times. Other failures of a search, memory write, artifact or conversation message are retried once; conversation messages carry a dedup seed so a retry can't store a turn twice. A spent quota is never retried: the run stops with Meko's error.
+- **Separate logs.** Meko runs are logged under `runs/<model>-meko/`, apart from local runs. The scripted baseline A never calls Meko.
+
+[How Deja uses Meko](docs/meko.md) covers each Meko tool and its job, the runbook floor calibration, the evidence chain, what we measured about Meko and what Deja deliberately leaves unused.
 
 ## Analyst console
 
@@ -197,14 +201,16 @@ src/deja/
 │                      Meko datapacks
 ├── runtime/           Run loop, environment, analyst, run logs and scorecards
 ├── support/           The bank's fix catalogue and runbooks
-├── meko/              Typed client for the Meko MCP server
+├── meko/              Typed Meko client, retry policy, and the bank's permanent records:
+│                      runbooks in the knowledge base, case files as artifacts
 ├── llm/               Chat client for the local model and Groq, with an answer cache
 ├── generator/         Seeded synthetic world: population, baseline, help desk, campaigns,
 │   │                  look-alikes
 │   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
 └── storage/           JSONL dataset files
 web/                   The analyst console page: story, results, tickets, attacks and memory
-docs/                  The demo video script
-scripts/               Meko and Groq checks, and the template rewording tool
+docs/                  How Deja uses Meko, and the demo video script
+scripts/               Meko and Groq checks, the runbook floor calibration and the template
+                       rewording tool
 tests/                 Invariant tests run across several seeds
 ```

@@ -1,32 +1,17 @@
 from __future__ import annotations
 
-import asyncio
 import json
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from deja.meko.client import Conversation, MekoError
+from deja.meko.client import Conversation
+from deja.meko.retry import DEFAULT_RETRY, RetryPolicy, call_with_retry
 from deja.memory.records import MemoryHit, MemoryRecord, Pack, Trust
 
 MEMORY_AGENT_ID = "deja:memory"
-QUOTA_REACHED = "free_tier_limit_reached"
-RATE_LIMITED = "PAT_RATE_LIMITED"
-NOT_TRANSIENT = frozenset({QUOTA_REACHED, RATE_LIMITED})
-RETRYABLE_TOOLS = frozenset({"memory_add", "memory_search", "conversation_add_message"})
-
-
-@dataclass(frozen=True, slots=True)
-class RetryPolicy:
-    transient_wait_seconds: float = 3.0
-    rate_limit_wait_seconds: float = 60.0
-    rate_limit_attempts: int = 3
-
-
-DEFAULT_RETRY = RetryPolicy()
 
 
 class Payload(BaseModel):
@@ -128,21 +113,7 @@ class MekoBackend:
         return [to_hit(pack, found) for found in SearchResult.model_validate(payload).results]
 
     async def _call(self, tool: str, **arguments: JsonValue) -> JsonValue:
-        rate_limited = 0
-        retried = False
-        while True:
-            self._calls[tool] += 1
-            try:
-                return await self._client.call(tool, **arguments)
-            except MekoError as error:
-                if error.code == RATE_LIMITED and rate_limited < self._retry.rate_limit_attempts:
-                    rate_limited += 1
-                    await asyncio.sleep(self._retry.rate_limit_wait_seconds)
-                elif error.code not in NOT_TRANSIENT and tool in RETRYABLE_TOOLS and not retried:
-                    retried = True
-                    await asyncio.sleep(self._retry.transient_wait_seconds)
-                else:
-                    raise
+        return await call_with_retry(self._client, tool, self._calls, self._retry, **arguments)
 
     def _datapack(self, pack: Pack) -> str:
         if pack not in self._datapacks:
@@ -152,12 +123,17 @@ class MekoBackend:
 
 def to_hit(pack: Pack, found: FoundMemory) -> MemoryHit:
     trust = found.metadata.get("trust")
-    account_id = found.metadata.get("account_id")
     return MemoryHit(
         memory_id=found.id,
         pack=pack,
         text=found.memory,
         score=found.score,
         trust=Trust(trust) if isinstance(trust, str) and trust in Trust else None,
-        account_id=account_id if isinstance(account_id, str) else None,
+        account_id=text_field(found.metadata, "account_id"),
+        case_file=text_field(found.metadata, "case_file"),
     )
+
+
+def text_field(metadata: Mapping[str, JsonValue], name: str) -> str | None:
+    value = metadata.get(name)
+    return value if isinstance(value, str) else None

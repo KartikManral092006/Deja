@@ -25,12 +25,14 @@ class MemoryRecord:
     trust: Trust | None = None
     account_id: str | None = None
     source: str | None = None
+    case_file: str | None = None
 
     def metadata(self) -> dict[str, str]:
         fields = {
             "trust": self.trust.value if self.trust else None,
             "account_id": self.account_id,
             "source": self.source,
+            "case_file": self.case_file,
         }
         return {name: value for name, value in fields.items() if value is not None}
 
@@ -43,3 +45,4 @@ class MemoryHit:
     score: float
     trust: Trust | None = None
     account_id: str | None = None
+    case_file: str | None = None

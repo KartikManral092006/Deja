@@ -6,9 +6,10 @@ import json
 import pytest
 
 from deja.meko.client import MekoError
+from deja.meko.retry import QUOTA_REACHED, RATE_LIMITED
 from deja.memory.layout import NAIVE, TRUST_SPLIT
 from deja.memory.local import LocalBackend
-from deja.memory.meko import QUOTA_REACHED, RATE_LIMITED, MekoBackend
+from deja.memory.meko import MekoBackend
 from deja.memory.records import MemoryRecord, Pack, Trust
 from deja.memory.service import Memory
 from deja.memory.workspace import MekoWorkspace

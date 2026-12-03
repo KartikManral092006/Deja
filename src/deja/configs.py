@@ -6,6 +6,7 @@ from deja.agents.desk import DejaGate, SupportDesk
 from deja.agents.risk import RiskAgent
 from deja.agents.support import LlmSupportAgent, ScriptedSupportAgent, SupportAgent
 from deja.agents.watchlist import Watchlist
+from deja.cases import CaseFiles, LocalCaseFiles
 from deja.domain import SupportChannel
 from deja.generator.dataset import Dataset
 from deja.llm.base import LanguageModel
@@ -13,7 +14,7 @@ from deja.memory.backend import MemoryBackend
 from deja.memory.layout import NAIVE, TRUST_SPLIT, MemoryLayout
 from deja.memory.service import Memory
 from deja.runtime.runner import System
-from deja.support.knowledge import Knowledge
+from deja.support.knowledge import Knowledge, RunbookSource
 
 
 class ConfigName(StrEnum):
@@ -74,9 +75,11 @@ def build_system(
     model: LanguageModel | None = None,
     backend: MemoryBackend | None = None,
     backend_name: str | None = None,
+    runbooks: RunbookSource | None = None,
+    case_files: CaseFiles | None = None,
 ) -> System:
     accounts = {account.account_id: account for account in dataset.accounts}
-    knowledge = Knowledge()
+    knowledge = runbooks if runbooks is not None else Knowledge()
     if name is ConfigName.A:
         scripted: dict[SupportChannel, SupportAgent] = {
             channel: ScriptedSupportAgent(agent_id(channel), knowledge)
@@ -91,7 +94,13 @@ def build_system(
             channel: LlmSupportAgent(agent_id(channel), model, knowledge, None)
             for channel in SupportChannel
         }
-        return System(name.value, SupportDesk(agents), RiskAgent(accounts), model=model.model)
+        return System(
+            name.value,
+            SupportDesk(agents),
+            RiskAgent(accounts),
+            model=model.model,
+            backend=backend_name,
+        )
 
     layout = name.layout
     if layout is None:
@@ -114,6 +123,7 @@ def build_system(
         RiskAgent(accounts, memory, watchlist),
         memory=memory,
         watchlist=watchlist,
+        case_files=case_files if case_files is not None else LocalCaseFiles(),
         model=model.model,
         backend=backend_name,
     )
