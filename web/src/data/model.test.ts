@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attackFlow,
+  blastTotals,
   buildModel,
   caseExample,
   explain,
@@ -12,6 +13,7 @@ import {
   packSummaries,
   pathExample,
   plantedExample,
+  readersOf,
   victimOutcome,
 } from "@/data/model";
 import { decision, fixture, ticket } from "@/test/fixture";
@@ -118,5 +120,35 @@ describe("explain", () => {
     expect(explain(decision("hold", "right"), ticket("x", "attack"))).toContain("held for the fraud team");
     expect(explain(decision("hold", "wrong"), ticket("x", "genuine"))).toContain("False alarm");
     expect(explain(decision("step_up", "unlucky"), ticket("x", "genuine"))).toContain("drawn in advance");
+  });
+});
+
+describe("readersOf", () => {
+  it("lists every decision that read a memory and whose customer it was", () => {
+    if (!world) throw new Error("fixture world missing");
+    const readers = readersOf(world, "C", "m_echo");
+    expect(readers.map((reader) => [reader.ticket.ticket_id, reader.cited, reader.otherCustomer])).toEqual([
+      ["t_robbed", true, true],
+    ]);
+    expect(readersOf(world, "C", "m_other").map((reader) => reader.ticket.ticket_id)).toEqual(["t_robbed", "t_genuine"]);
+    expect(readersOf(world, "C", "m_other").every((reader) => reader.otherCustomer === null)).toBe(true);
+  });
+});
+
+describe("blastTotals", () => {
+  it("adds up where planted stories went and what withholding them changed", () => {
+    const naive = blastTotals(model, "C", "all");
+    expect(naive).toMatchObject({ stories: 1, otherReads: 1, otherChanges: 1, cited: 1 });
+    expect(naive?.planted).toEqual({
+      changes: 2,
+      numberChanges: 1,
+      attackHolds: [0, 1],
+      genuineHolds: [0, 0],
+      helpFixed: [0, 1],
+    });
+    expect(naive?.placebo?.changes).toBe(0);
+    const deja = blastTotals(model, "D", "all");
+    expect(deja).toMatchObject({ stories: 1, otherReads: 0, otherChanges: 0, planted: null, placebo: null });
+    expect(blastTotals(model, "B", "all")).toBeNull();
   });
 });

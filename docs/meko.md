@@ -7,7 +7,7 @@ Deja treats a support desk's shared memory as an attack surface. Meko is its who
 | Meko store | Meko feature | What it holds | Written by | Read by | Kept |
 |---|---|---|---|---|---|
 | `deja-bank` datapack | Knowledge base | The bank's 5 runbooks, one Markdown file each | The bank, once | Help agents, by meaning | Permanently |
-| `deja-bank` datapack | Artifacts | Analyst case files, addressed by SHA-256 | The case process | Auditors, by hash | Permanently |
+| `deja-bank` datapack | Artifacts | Analyst case files and incident records, addressed by SHA-256 | The case process, incident response | Auditors, by hash | Permanently |
 | `transcripts` datapack | Conversations | Every support conversation, word for word | Every agent | **No agent**: quarantined | One run |
 | `intake` datapack | Memory, `trust: claim` | What each customer said | The desk | Number-change agents, same account only | One run |
 | `desk` datapack | Memory, `trust: observed` | Bank observations and resolution notes | Risk agent, desk | Number-change agents (same account), help agents | One run |
@@ -25,7 +25,8 @@ The four memory datapacks are created fresh for every run and deleted afterwards
 | `datapack_create`, `datapack_list`, `datapack_delete` | Open each run's datapacks, find or create `deja-bank`, and clean up after the run, including after a failure. |
 | `knowledgebase_upload_document`, `knowledgebase_document_status` | Publish the runbooks through Meko's presigned S3 upload and wait until each one is indexed before the run starts. |
 | `knowledgebase_search` | Find the runbook for a help ticket by meaning. |
-| `artifact_put` | File each confirmed case, unchanged, under its content hash. |
+| `artifact_put` | File each confirmed case, and each quarantined memory's incident record, unchanged, under its content hash. |
+| `memory_get_by_id`, `memory_delete_by_id` | Quarantine a poisoned memory: read it as the agent that wrote it, file the incident record, then delete it from its datapack. See [Blast radius](blast-radius.md). |
 
 The code is in `src/deja/meko/` (the typed client, retry policy and bank) and `src/deja/memory/` (the memory backend and per-run datapacks).
 
@@ -98,7 +99,7 @@ These are from probes and runs on the real service, with dates:
 
 - **`context_search`.** It searches conversations, memory and the knowledge base together. Its conversation bucket would bring back the quarantined transcripts, which are exactly the planted stories Deja keeps away from agents. Agents use `memory_search` on the datapacks their role allows.
 - **`memory_promote`.** Promoting a confirmed pattern would make it read-only to agents, which is attractive. But it strips the trust label and account that the evidence filter and prompts depend on, and it removes the pattern from memory recall. Deja keeps confirmed patterns in their own datapack instead.
-- **`memory_update` and `memory_delete_by_id`.** These are not used yet. They are the planned tools for quarantining a poisoned memory and re-reviewing the decisions that used it.
+- **`memory_update`.** Deja never rewrites a memory. A poisoned memory is removed whole, and its incident record keeps the exact text agents saw and every decision that read it, so nothing about what happened is edited away.
 - **`track_token_usage`.** Deja already logs prompt and completion tokens for every ticket in its run logs.
 - **Self-learning, projects and AMP Postgres.** Self-learning needs a history of real queries; projects and a Postgres database have no job in Deja.
 

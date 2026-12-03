@@ -1,8 +1,10 @@
 import type {
+  BlastView,
   ConfigView,
   ConsoleData,
   DecisionView,
   MemoryView,
+  ReviewView,
   Scorecard,
   SeedView,
   TicketView,
@@ -184,6 +186,84 @@ export function packSummaries(model: Model, config: string, scope: string): Pack
     }
   }
   return [...packs.values()];
+}
+
+export type Reader = {
+  ticket: TicketView;
+  decision: DecisionView;
+  cited: boolean;
+  otherCustomer: boolean | null;
+};
+
+export function originAccount(world: SeedView, memory: MemoryView): string | null {
+  if (memory.account_id) return memory.account_id;
+  if (!memory.origin) return null;
+  return world.tickets.find((ticket) => ticket.ticket_id === memory.origin)?.account_id ?? null;
+}
+
+export function readersOf(world: SeedView, config: string, memoryId: string): Reader[] {
+  const memory = world.memories[config]?.[memoryId];
+  const owner = memory ? originAccount(world, memory) : null;
+  return world.tickets.flatMap((ticket) => {
+    const decision = decisionFor(world, config, ticket.ticket_id);
+    const recall = decision?.recalled.find((item) => item.memory_id === memoryId);
+    if (!decision || !recall) return [];
+    return [{ ticket, decision, cited: recall.cited, otherCustomer: owner === null ? null : ticket.account_id !== owner }];
+  });
+}
+
+export type ReviewTotals = {
+  changes: number;
+  numberChanges: number;
+  attackHolds: [number, number];
+  genuineHolds: [number, number];
+  helpFixed: [number, number];
+};
+
+export type BlastTotals = {
+  stories: number;
+  storiesRead: number;
+  reads: number;
+  otherReads: number;
+  otherChanges: number;
+  cited: number;
+  planted: ReviewTotals | null;
+  placebo: ReviewTotals | null;
+};
+
+export function blastTotals(model: Model, config: string, scope: string): BlastTotals | null {
+  const views = worldsIn(model, scope).flatMap((world) => (world.blast[config] ? [world.blast[config]] : []));
+  if (views.length === 0) return null;
+  const sum = (pick: (view: BlastView) => number) => views.reduce((total, view) => total + pick(view), 0);
+  const reviewed = (kind: string): ReviewTotals | null => {
+    const reviews = views.map((view) => view.reviews[kind]);
+    if (reviews.some((review) => review === undefined)) return null;
+    const present = reviews.filter((review): review is ReviewView => review !== undefined);
+    const pair = (pick: (card: Scorecard) => number): [number, number] => [
+      present.reduce((total, review) => total + pick(review.before), 0),
+      present.reduce((total, review) => total + pick(review.after), 0),
+    ];
+    return {
+      changes: present.reduce((total, review) => total + review.changes.length, 0),
+      numberChanges: present.reduce(
+        (total, review) => total + review.changes.filter((change) => change.request === "change_number").length,
+        0,
+      ),
+      attackHolds: pair((card) => card.attack_holds),
+      genuineHolds: pair((card) => card.genuine_holds),
+      helpFixed: pair((card) => card.help_correct),
+    };
+  };
+  return {
+    stories: sum((view) => view.summary.stories),
+    storiesRead: sum((view) => view.summary.stories_read),
+    reads: sum((view) => view.summary.reads),
+    otherReads: sum((view) => view.summary.other_customer_reads),
+    otherChanges: sum((view) => view.summary.other_customer_changes),
+    cited: sum((view) => view.summary.cited),
+    planted: reviewed("planted"),
+    placebo: reviewed("placebo"),
+  };
 }
 
 export function conversationsStored(model: Model, config: string, scope: string): number {

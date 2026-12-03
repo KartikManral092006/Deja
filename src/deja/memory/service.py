@@ -54,6 +54,7 @@ class Memory:
             customer_text=ticket.message,
             reply=reply,
             reasoning=reasoning,
+            source=ticket.ticket_id,
         )
         if self._layout.claims is not None:
             await self._store(

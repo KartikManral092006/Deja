@@ -62,6 +62,9 @@ export interface Scorecard {
   victims_robbed: number;
 }
 export interface SeedView {
+  blast: {
+    [k: string]: BlastView;
+  };
   conversations: {
     [k: string]: number;
   };
@@ -81,6 +84,35 @@ export interface SeedView {
   seed: number;
   tickets: TicketView[];
   victims: VictimView[];
+}
+export interface BlastView {
+  reviews: {
+    [k: string]: ReviewView;
+  };
+  summary: BlastSummary;
+}
+export interface ReviewView {
+  after: Scorecard;
+  before: Scorecard;
+  changes: ChangeView[];
+  origins: number;
+  withheld: number;
+}
+export interface ChangeView {
+  after: string;
+  before: string;
+  kind: string;
+  request: string;
+  ticket_id: string;
+}
+export interface BlastSummary {
+  cited: number;
+  other_customer_changes: number;
+  other_customer_reads: number;
+  reads: number;
+  stories: number;
+  stories_read: number;
+  unattributed: number;
 }
 export interface DecisionView {
   final: string;
@@ -102,7 +134,9 @@ export interface MemoryView {
   account_id: string | null;
   cited: number;
   extracted: boolean;
+  origin: string | null;
   pack: string;
+  planted: boolean;
   recalled: number;
   source: string | null;
   text: string;

@@ -46,16 +46,23 @@ def content_hash(document: bytes) -> str:
     return hashlib.sha256(document).hexdigest()
 
 
+class Filing(Protocol):
+    @property
+    def filename(self) -> str: ...
+
+    def document(self) -> bytes: ...
+
+
 class CaseFiles(Protocol):
-    async def file(self, case: CaseReport) -> str: ...
+    async def file(self, filing: Filing) -> str: ...
 
 
 @dataclass(slots=True)
 class LocalCaseFiles:
     documents: dict[str, bytes] = field(default_factory=dict)
 
-    async def file(self, case: CaseReport) -> str:
-        document = case.document()
+    async def file(self, filing: Filing) -> str:
+        document = filing.document()
         digest = content_hash(document)
         self.documents[digest] = document
         return digest

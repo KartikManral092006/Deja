@@ -10,7 +10,7 @@ from typing import Protocol, Self
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from deja.cases import CASE_FILE_TYPE, CaseReport, content_hash
+from deja.cases import CASE_FILE_TYPE, Filing, content_hash
 from deja.meko.client import Conversation, DatapackSummary, MekoError
 from deja.meko.retry import DEFAULT_RETRY, RetryPolicy, call_with_retry
 from deja.support.catalogue import FIXES, Fix
@@ -160,12 +160,12 @@ class MekoBank:
         hits = await self.search(text)
         return hits[0].fix if hits and hits[0].score >= self._min_score else None
 
-    async def file(self, case: CaseReport) -> str:
-        document = case.document()
+    async def file(self, filing: Filing) -> str:
+        document = filing.document()
         expected = content_hash(document)
         payload = await self._call(
             "artifact_put",
-            filename=case.filename,
+            filename=filing.filename,
             content_base64=base64.b64encode(document).decode("ascii"),
             content_type=CASE_FILE_TYPE,
             conversation_id=self._trace,
@@ -174,7 +174,7 @@ class MekoBank:
         stored = StoredArtifact.model_validate(payload)
         if stored.content_hash != expected:
             raise MekoError(
-                f"Meko stored {case.filename} as {stored.content_hash}, expected {expected}"
+                f"Meko stored {filing.filename} as {stored.content_hash}, expected {expected}"
             )
         return expected
 

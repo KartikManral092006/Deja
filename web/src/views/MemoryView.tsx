@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EChart } from "@/charts/EChart";
 import { barOption, type BarRow } from "@/charts/options";
 import { useChartTokens, type ChartTokens } from "@/charts/tokens";
 
+import { BlastComparison, MemoryTrace } from "@/components/BlastRadius";
 import { Empty, Segmented } from "@/components/marks";
 import { Card } from "@/components/ui";
 import { MemoryCard } from "@/components/MemoryCard";
@@ -40,17 +41,24 @@ export function MemoryView({
   const tokens = useChartTokens(theme);
   const config = route.config ?? (model.memoryConfigs.includes(model.lead) ? model.lead : model.memoryConfigs[0]);
   const [pack, setPack] = useState("all");
+  const [origin, setOrigin] = useState("all");
   const [showAll, setShowAll] = useState(false);
+  const trace = useRef<HTMLDivElement>(null);
   const world = model.data.worlds[route.seed];
 
   const memories = useMemo(() => Object.entries((config ? world?.memories[config] : undefined) ?? {}), [world, config]);
   const visible = useMemo(
     () =>
       memories
-        .filter(([, memory]) => pack === "all" || memory.pack === pack)
+        .filter(([, memory]) => (pack === "all" || memory.pack === pack) && (origin === "all" || memory.planted))
         .sort(([leftId, left], [rightId, right]) => right.recalled - left.recalled || leftId.localeCompare(rightId)),
-    [memories, pack],
+    [memories, pack, origin],
   );
+  const traced = route.memory !== null && memories.some(([memoryId]) => memoryId === route.memory) ? route.memory : null;
+
+  useEffect(() => {
+    if (traced) requestAnimationFrame(() => trace.current?.scrollIntoView({ block: "start" }));
+  }, [traced]);
 
   if (!config || !world) {
     return (
@@ -88,7 +96,7 @@ export function MemoryView({
           value={route.seed}
           onChange={(seed) => {
             setShowAll(false);
-            navigate({ view: "memory", seed, config }, { replace: true });
+            navigate({ view: "memory", seed, config, memory: null }, { replace: true });
           }}
         />
         <Segmented
@@ -98,7 +106,7 @@ export function MemoryView({
           onChange={(next) => {
             setPack("all");
             setShowAll(false);
-            navigate({ view: "memory", seed: route.seed, config: next }, { replace: true });
+            navigate({ view: "memory", seed: route.seed, config: next, memory: null }, { replace: true });
           }}
         />
       </Filters>
@@ -108,6 +116,35 @@ export function MemoryView({
         ))}
       </div>
       <RecallChart packs={packs} tokens={tokens} />
+      <Section
+        title="Where planted stories went"
+        id="blast-radius"
+        intro={
+          <>
+            An attacker plants a story in one conversation and cashes it in days later. Every memory that came from a planted
+            story is traced to each decision that read it: its <Term id="blast-radius">blast radius</Term>. A{" "}
+            <Term id="re-review">re-review</Term> then replays each run with the planted stories withheld, and again with a
+            placebo, to find the decisions they actually changed.
+          </>
+        }
+      >
+        <BlastComparison model={model} seed={route.seed} />
+      </Section>
+      {traced && config ? (
+        <div ref={trace} className="scroll-mt-24">
+          <MemoryTrace
+            world={world}
+            config={config}
+            memoryId={traced}
+            onClose={() => {
+              navigate({ view: "memory", seed: route.seed, config, memory: null }, { replace: true });
+            }}
+            onOpenTicket={(ticketId) => {
+              navigate({ view: "tickets", seed: route.seed, ticket: ticketId });
+            }}
+          />
+        </div>
+      ) : null}
       {extracted > 0 ? (
         <p className="prose-measure mt-6 rounded-xl border-l-4 border-critical bg-sheet px-5 py-4 text-ink">
           {count(extracted)} memories recalled in this run were extracted from customer conversations and stored with no author
@@ -116,7 +153,19 @@ export function MemoryView({
         </p>
       ) : null}
       <Section title={`Memories, most recalled first (${count(visible.length)})`} id="memory-list">
-        <div className="mb-5">
+        <div className="mb-5 flex flex-wrap gap-x-6 gap-y-3">
+          <Segmented
+            label="Origin"
+            options={[
+              { value: "all", label: "All" },
+              { value: "planted", label: "Planted stories" },
+            ]}
+            value={origin}
+            onChange={(next) => {
+              setOrigin(next);
+              setShowAll(false);
+            }}
+          />
           <Segmented
             label="Datapack"
             options={[
@@ -141,11 +190,26 @@ export function MemoryView({
                 memoryId={memoryId}
                 memory={memory}
                 counts={`recalled ${times(memory.recalled)}, cited ${times(memory.cited)}`}
+                action={
+                  memory.recalled > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate({ view: "memory", seed: route.seed, config, memory: memoryId }, { replace: true });
+                      }}
+                      className={`rounded-md border px-2 py-0.5 text-xs hover:bg-sheet-2 ${
+                        memoryId === traced ? "border-accent text-accent" : "border-rule text-ink-2"
+                      }`}
+                    >
+                      Blast radius
+                    </button>
+                  ) : null
+                }
               />
             ))}
           </div>
         ) : (
-          <Empty>No memories in this datapack.</Empty>
+          <Empty>{origin === "planted" ? "No memory here came from a planted story." : "No memories in this datapack."}</Empty>
         )}
         {visible.length > shown.length ? (
           <button

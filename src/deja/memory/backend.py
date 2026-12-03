@@ -21,6 +21,7 @@ class MemoryBackend(Protocol):
         customer_text: str,
         reply: str,
         reasoning: str,
+        source: str | None = None,
     ) -> None: ...
 
     async def search(self, pack: Pack, query: str, limit: int) -> list[MemoryHit]: ...

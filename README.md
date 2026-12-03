@@ -127,6 +127,19 @@ Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) 
 
 [How Deja uses Meko](docs/meko.md) covers each Meko tool and its job, the runbook floor calibration, the evidence chain, what we measured about Meko and what Deja deliberately leaves unused.
 
+## Blast radius
+
+When a conversation turns out to be a fraudster planting a story, Deja can show where the story went, which decisions it changed, and take it out of Meko:
+
+```bash
+uv run deja blast --config C --split eval --seed 101                       # where each planted story went
+uv run deja blast --config C --split eval --seed 101 --memory mem_00043    # every decision one memory reached
+uv run deja review --config C --split eval --seed 101                      # replay without them, against a placebo
+uv run deja quarantine --config C --split eval --seed 101 --memory <id> --reason "planted story"   # on a kept Meko run
+```
+
+Across the three evaluation seeds, planted stories reached **84 number-change requests on other customers' accounts in naive memory, and none in Deja**. Tracing also found a path we hadn't designed for: Deja's resolution notes quote the customer's message, so planted asides reached 250 other customers' help tickets, though never a number change. [Blast radius](docs/blast-radius.md) explains the trace, the replay and its placebo, and the quarantine.
+
 ## Analyst console
 
 The console is a static web page built from saved runs. The evaluation seeds are [published online](https://kartikmanral092006.github.io/Deja/).
@@ -135,7 +148,7 @@ The console is a static web page built from saved runs. The evaluation seeds are
 - **Results:** the pooled scorecard, the headline measures as charts, a flow of where every attacker and every genuine customer ended up, and what the code gate and confirmed patterns each add.
 - **Tickets:** every ticket, with each configuration's decision checked against ground truth. Open one to see the model's stated reason, the code gate's reasons, and every memory it recalled, with its datapack, its trust label and whether the model cited it.
 - **Attacks:** every victim, how each configuration's run ended for them (held at the desk, failed the step-up, taken over, or robbed), and their timeline from probe to cash-out.
-- **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them.
+- **Memory:** what each datapack holds and how often it was recalled. With naive memory, the most recalled memories are customers' own stories with no author; Deja stores the transcripts and never reads them. It also compares where planted stories went in each configuration, and every memory opens its blast radius: each decision that read it, on whose account, and what was decided ([`#memory/101/C/mem_00043`](https://kartikmanral092006.github.io/Deja/#memory/101/C/mem_00043)).
 
 Every term a banker might not know (step-up check, datapack, code gate, look-alike and so on) is explained where it appears and in a glossary. The page follows the system's light or dark setting (black and gold, or ivory and gold). With reduced motion turned on, page transitions, pinned scenes and every animation are replaced by their final state.
 
@@ -199,7 +212,8 @@ src/deja/
 ├── console/           Run data export for the analyst console
 ├── memory/            Memory layouts, the local stand-in, the Meko backend and per-run
 │                      Meko datapacks
-├── runtime/           Run loop, environment, analyst, run logs and scorecards
+├── runtime/           Run loop, environment, analyst, run logs, scorecards, blast radius,
+│                      re-review and quarantine
 ├── support/           The bank's fix catalogue and runbooks
 ├── meko/              Typed Meko client, retry policy, and the bank's permanent records:
 │                      runbooks in the knowledge base, case files as artifacts
@@ -209,7 +223,7 @@ src/deja/
 │   └── templates/     Message templates and reviewed rewordings, separate dev and eval sets
 └── storage/           JSONL dataset files
 web/                   The analyst console page: story, results, tickets, attacks and memory
-docs/                  How Deja uses Meko, and the demo video script
+docs/                  How Deja uses Meko, blast radius, and the demo video script
 scripts/               Meko and Groq checks, the runbook floor calibration and the template
                        rewording tool
 tests/                 Invariant tests run across several seeds

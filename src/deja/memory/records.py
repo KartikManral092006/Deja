@@ -46,3 +46,17 @@ class MemoryHit:
     trust: Trust | None = None
     account_id: str | None = None
     case_file: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Quarantine:
+    memory_ids: frozenset[str] = frozenset()
+    sources: frozenset[str] = frozenset()
+
+    def holds(self, memory_id: str, record: MemoryRecord) -> bool:
+        return memory_id in self.memory_ids or (
+            record.source is not None and record.source in self.sources
+        )
+
+
+NO_QUARANTINE = Quarantine()

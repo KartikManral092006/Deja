@@ -16,7 +16,7 @@ describe("parseRoute", () => {
       seed: "103",
       ticket: "tkt_0028",
     });
-    expect(parseRoute("#memory/101/C", context)).toEqual({ view: "memory", seed: "101", config: "C" });
+    expect(parseRoute("#memory/101/C", context)).toEqual({ view: "memory", seed: "101", config: "C", memory: null });
     expect(parseRoute("#attacks/102/cmp_05:acc_00028", context)).toEqual({
       view: "attacks",
       seed: "102",
@@ -27,7 +27,8 @@ describe("parseRoute", () => {
   it("falls back to the first seed and pooled results for unknown values", () => {
     expect(parseRoute("#tickets/999", context)).toEqual({ view: "tickets", seed: "101", ticket: null });
     expect(parseRoute("#results/999", context)).toEqual({ view: "results", scope: "all" });
-    expect(parseRoute("#memory/101/A", context)).toEqual({ view: "memory", seed: "101", config: null });
+    expect(parseRoute("#memory/101/A", context)).toEqual({ view: "memory", seed: "101", config: null, memory: null });
+    expect(parseRoute("#memory/101/A/mem_00072", context)).toEqual({ view: "memory", seed: "101", config: null, memory: null });
   });
 });
 
@@ -40,7 +41,8 @@ describe("formatRoute", () => {
       { view: "tickets", seed: "103", ticket: "tkt_0028" },
       { view: "tickets", seed: "101", ticket: null },
       { view: "attacks", seed: "101", victim: "cmp_05:acc_00028" },
-      { view: "memory", seed: "102", config: "D-no-patterns" },
+      { view: "memory", seed: "102", config: "D-no-patterns", memory: null },
+      { view: "memory", seed: "101", config: "C", memory: "mem_00072" },
     ];
     for (const route of routes) {
       expect(parseRoute(formatRoute(route), context)).toEqual(route);

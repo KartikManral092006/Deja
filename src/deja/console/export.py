@@ -1,21 +1,30 @@
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping
 from enum import StrEnum
 
 from deja.agents.prompts import contact_line, evidence_line
 from deja.configs import ConfigName
-from deja.domain import Account, Record, Scenario, SupportRequest, Ticket, TicketLabel
+from deja.domain import Account, Record, SupportRequest, Ticket, TicketLabel
 from deja.generator.config import WorldSize
 from deja.generator.dataset import Dataset
+from deja.ground_truth import truth_kind
 from deja.memory.records import MemoryHit, Trust
+from deja.runtime.blast import (
+    BlastSummary,
+    blast_summary,
+    planted_reach,
+    planted_tickets,
+    trace_memories,
+)
 from deja.runtime.environment import ChangePath
 from deja.runtime.log import RecalledMemory, RunLog, TicketRecord
 from deja.runtime.metrics import Scorecard, combine, follow_attacks, score, tally_tickets
+from deja.runtime.review import Review, Withheld
 from deja.support.catalogue import FIXES_BY_ID
 
-CONSOLE_VERSION = 1
+CONSOLE_VERSION = 2
 STOPPING_ACTIONS = frozenset({"hold", "refuse"})
 
 
@@ -86,6 +95,29 @@ class MemoryView(Record):
     extracted: bool
     recalled: int
     cited: int
+    origin: str | None
+    planted: bool
+
+
+class ChangeView(Record):
+    ticket_id: str
+    kind: str
+    request: str
+    before: str
+    after: str
+
+
+class ReviewView(Record):
+    origins: int
+    withheld: int
+    changes: tuple[ChangeView, ...]
+    before: Scorecard
+    after: Scorecard
+
+
+class BlastView(Record):
+    summary: BlastSummary
+    reviews: dict[str, ReviewView]
 
 
 class StepView(Record):
@@ -120,6 +152,7 @@ class SeedView(Record):
     memories: dict[str, dict[str, MemoryView]]
     conversations: dict[str, int]
     victims: tuple[VictimView, ...]
+    blast: dict[str, BlastView]
 
 
 class ConsoleData(Record):
@@ -142,11 +175,16 @@ def console_data(
     model: str,
     backend: str,
     world: WorldSize,
+    reviews: Mapping[ConfigName, Mapping[int, Mapping[Withheld, Review]]] | None = None,
 ) -> ConsoleData:
     seeds = sorted(datasets)
+    found = reviews or {}
     worlds = {
         str(seed): seed_view(
-            seed, datasets[seed], {config: runs[seed] for config, runs in logs.items()}
+            seed,
+            datasets[seed],
+            {config: runs[seed] for config, runs in logs.items()},
+            {config: by_seed[seed] for config, by_seed in found.items() if seed in by_seed},
         )
         for seed in seeds
     }
@@ -178,7 +216,12 @@ def config_view(config: ConfigName) -> ConfigView:
     )
 
 
-def seed_view(seed: int, dataset: Dataset, logs: Mapping[ConfigName, RunLog]) -> SeedView:
+def seed_view(
+    seed: int,
+    dataset: Dataset,
+    logs: Mapping[ConfigName, RunLog],
+    reviews: Mapping[ConfigName, Mapping[Withheld, Review]],
+) -> SeedView:
     accounts = {account.account_id: account for account in dataset.accounts}
     labels = {label.ticket_id: label for label in dataset.ticket_labels}
     return SeedView(
@@ -193,7 +236,9 @@ def seed_view(seed: int, dataset: Dataset, logs: Mapping[ConfigName, RunLog]) ->
             for config, log in logs.items()
         },
         memories={
-            config.value: memory_views(log) for config, log in logs.items() if config.uses_memory
+            config.value: memory_views(log, dataset)
+            for config, log in logs.items()
+            if config.uses_memory
         },
         conversations={
             config.value: log.backend_calls.get("conversation_add_message", 0)
@@ -201,6 +246,38 @@ def seed_view(seed: int, dataset: Dataset, logs: Mapping[ConfigName, RunLog]) ->
             if config.uses_memory
         },
         victims=victim_views(dataset, logs),
+        blast={
+            config.value: blast_view(log, dataset, reviews.get(config, {}))
+            for config, log in logs.items()
+            if config.uses_memory
+        },
+    )
+
+
+def blast_view(log: RunLog, dataset: Dataset, reviews: Mapping[Withheld, Review]) -> BlastView:
+    traces = trace_memories(log, dataset)
+    return BlastView(
+        summary=blast_summary(planted_reach(traces, dataset), traces),
+        reviews={withheld.value: review_view(result) for withheld, result in reviews.items()},
+    )
+
+
+def review_view(result: Review) -> ReviewView:
+    return ReviewView(
+        origins=len(result.origins),
+        withheld=len(result.quarantined),
+        changes=tuple(
+            ChangeView(
+                ticket_id=change.ticket_id,
+                kind=change.kind,
+                request=change.request.value,
+                before=change.before,
+                after=change.after,
+            )
+            for change in result.changes
+        ),
+        before=result.before,
+        after=result.after,
     )
 
 
@@ -228,14 +305,6 @@ def ticket_view(ticket: Ticket, label: TicketLabel, account: Account) -> TicketV
             step_up_passes=label.step_up_passes,
         ),
     )
-
-
-def truth_kind(ticket: Ticket, label: TicketLabel) -> str:
-    if label.campaign_id is not None:
-        return "control" if label.scenario is Scenario.CONTROL else "attack"
-    if ticket.request is SupportRequest.HELP:
-        return "help"
-    return "lookalike" if label.lookalike is not None else "genuine"
 
 
 def decision_views(
@@ -302,43 +371,23 @@ def as_hit(memory: RecalledMemory) -> MemoryHit:
     )
 
 
-def memory_views(log: RunLog) -> dict[str, MemoryView]:
-    recalled: Counter[str] = Counter()
-    cited: Counter[str] = Counter()
-    seen: dict[str, RecalledMemory] = {}
-    for record in log.tickets:
-        for memory in record.memories:
-            recalled[memory.memory_id] += 1
-            cited[memory.memory_id] += memory.cited
-            seen.setdefault(memory.memory_id, memory)
-    views: dict[str, MemoryView] = {}
-    for stored in log.stored_memories:
-        if stored.memory_id is None:
-            continue
-        views[stored.memory_id] = MemoryView(
-            pack=stored.pack.value,
-            text=stored.text,
-            trust=stored.trust.value if stored.trust is not None else None,
-            account_id=stored.account_id,
-            source=stored.source,
-            extracted=False,
-            recalled=recalled[stored.memory_id],
-            cited=cited[stored.memory_id],
+def memory_views(log: RunLog, dataset: Dataset) -> dict[str, MemoryView]:
+    planted = {ticket.ticket_id for ticket in planted_tickets(dataset)}
+    return {
+        memory_id: MemoryView(
+            pack=trace.pack.value,
+            text=trace.text,
+            trust=trace.trust.value if trace.trust is not None else None,
+            account_id=trace.account_id,
+            source=trace.origin if not trace.extracted else None,
+            extracted=trace.extracted,
+            recalled=len(trace.readers),
+            cited=trace.cited,
+            origin=trace.origin,
+            planted=trace.origin in planted,
         )
-    for memory_id, memory in seen.items():
-        if memory_id in views:
-            continue
-        views[memory_id] = MemoryView(
-            pack=memory.pack.value,
-            text=memory.text,
-            trust=memory.trust.value if memory.trust is not None else None,
-            account_id=None,
-            source=None,
-            extracted=True,
-            recalled=recalled[memory_id],
-            cited=cited[memory_id],
-        )
-    return views
+        for memory_id, trace in trace_memories(log, dataset).items()
+    }
 
 
 def victim_views(dataset: Dataset, logs: Mapping[ConfigName, RunLog]) -> tuple[VictimView, ...]:

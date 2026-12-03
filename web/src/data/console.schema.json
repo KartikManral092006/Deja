@@ -1,5 +1,91 @@
 {
   "$defs": {
+    "BlastSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "cited": {
+          "type": "integer"
+        },
+        "other_customer_changes": {
+          "type": "integer"
+        },
+        "other_customer_reads": {
+          "type": "integer"
+        },
+        "reads": {
+          "type": "integer"
+        },
+        "stories": {
+          "type": "integer"
+        },
+        "stories_read": {
+          "type": "integer"
+        },
+        "unattributed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stories",
+        "stories_read",
+        "reads",
+        "other_customer_reads",
+        "other_customer_changes",
+        "cited",
+        "unattributed"
+      ],
+      "title": "BlastSummary",
+      "type": "object"
+    },
+    "BlastView": {
+      "additionalProperties": false,
+      "properties": {
+        "reviews": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReviewView"
+          },
+          "type": "object"
+        },
+        "summary": {
+          "$ref": "#/$defs/BlastSummary"
+        }
+      },
+      "required": [
+        "summary",
+        "reviews"
+      ],
+      "title": "BlastView",
+      "type": "object"
+    },
+    "ChangeView": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "ticket_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket_id",
+        "kind",
+        "request",
+        "before",
+        "after"
+      ],
+      "title": "ChangeView",
+      "type": "object"
+    },
     "ConfigView": {
       "additionalProperties": false,
       "properties": {
@@ -109,8 +195,21 @@
         "extracted": {
           "type": "boolean"
         },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pack": {
           "type": "string"
+        },
+        "planted": {
+          "type": "boolean"
         },
         "recalled": {
           "type": "integer"
@@ -147,7 +246,9 @@
         "source",
         "extracted",
         "recalled",
-        "cited"
+        "cited",
+        "origin",
+        "planted"
       ],
       "title": "MemoryView",
       "type": "object"
@@ -211,6 +312,38 @@
         "evidence"
       ],
       "title": "RecallView",
+      "type": "object"
+    },
+    "ReviewView": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/Scorecard"
+        },
+        "before": {
+          "$ref": "#/$defs/Scorecard"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ChangeView"
+          },
+          "type": "array"
+        },
+        "origins": {
+          "type": "integer"
+        },
+        "withheld": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "origins",
+        "withheld",
+        "changes",
+        "before",
+        "after"
+      ],
+      "title": "ReviewView",
       "type": "object"
     },
     "Scorecard": {
@@ -371,6 +504,12 @@
     "SeedView": {
       "additionalProperties": false,
       "properties": {
+        "blast": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BlastView"
+          },
+          "type": "object"
+        },
         "conversations": {
           "additionalProperties": {
             "type": "integer"
@@ -424,7 +563,8 @@
         "decisions",
         "memories",
         "conversations",
-        "victims"
+        "victims",
+        "blast"
       ],
       "title": "SeedView",
       "type": "object"

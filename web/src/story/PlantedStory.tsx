@@ -5,10 +5,12 @@ import { Term } from "@/components/Term";
 import type { RecallView, TicketView } from "@/data/console";
 import { configName } from "@/content/labels";
 import {
+  blastTotals,
   falseAlarmExample,
   plantedExample,
   scorecards,
   victimOutcome,
+  type BlastTotals,
   type Model,
   type Outcome,
 } from "@/data/model";
@@ -144,6 +146,8 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
           </div>
         </div>
 
+        <Spread model={model} />
+
         {falseAlarm && naive && lead ? (
           <div className="panel-raised overflow-hidden">
             <div className="border-b border-rule p-6 sm:p-8">
@@ -203,6 +207,60 @@ export function PlantedStory({ model, onOpenTicket }: { model: Model; onOpenTick
         ) : null}
       </div>
     </Chapter>
+  );
+}
+
+function Spread({ model }: { model: Model }) {
+  const names = [model.naive, model.lead].filter((name): name is string => name !== null);
+  const rows = names.flatMap((name) => {
+    const totals = blastTotals(model, name, ALL_SEEDS);
+    return totals ? [{ name, totals }] : [];
+  });
+  if (rows.length < 2) return null;
+  return (
+    <div className="panel-raised overflow-hidden">
+      <div className="border-b border-rule p-6 sm:p-8">
+        <h3 className="heading text-[1.75rem] text-ink">How far planted stories spread</h3>
+        <p className="prose-measure mt-2 text-ink-2">
+          Every memory that came from a planted story was traced to each decision that read it, across all seeds: its{" "}
+          <Term id="blast-radius">blast radius</Term>.
+        </p>
+      </div>
+      <div className="grid gap-px bg-rule md:grid-cols-2">
+        {rows.map(({ name, totals }) => (
+          <SpreadCell key={name} name={name} totals={totals} lead={name === model.lead} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SpreadCell({ name, totals, lead }: { name: string; totals: BlastTotals; lead: boolean }) {
+  const onlyHelp = totals.otherChanges === 0 && totals.otherReads > 0;
+  return (
+    <div className="bg-sheet p-6 sm:p-8">
+      <p className="flex items-center gap-2">
+        <Glyph tone={totals.otherChanges === 0 ? "good" : "critical"} glyph={totals.otherChanges === 0 ? "✓" : "✕"} size="sm" />
+        <span className={`subheading ${lead ? "text-gold" : "text-ink"}`}>{configName(name)}</span>
+      </p>
+      <p className="mt-4 flex items-baseline gap-3">
+        <span className={`figure text-[3rem] ${lead ? "gold-text" : "text-ink"}`}>{count(totals.otherChanges)}</span>
+        <span className="text-[0.9375rem] text-ink-2">
+          number-change requests on other customers&apos; accounts read a planted story
+        </span>
+      </p>
+      <p className="mt-3 text-[0.9375rem] text-ink-2">
+        {count(totals.otherReads)} decisions on other customers&apos; accounts read one in all
+        {onlyHelp ? ", every one of them a help ticket that can't change a number" : ""}.
+      </p>
+      {totals.planted && totals.placebo ? (
+        <p className="mt-3 text-[0.9375rem] text-ink-2">
+          Replaying the run without them changed {count(totals.planted.changes)} decisions,{" "}
+          {count(totals.planted.numberChanges)} of them number changes. Withholding as many genuine customers&apos; tickets
+          instead changed {count(totals.placebo.changes)}.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

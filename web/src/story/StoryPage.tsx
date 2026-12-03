@@ -59,7 +59,7 @@ function Explore({ model, navigate, theme }: { model: Model; navigate: Navigate;
     { route: { view: "results", scope: ALL_SEEDS }, title: "Results", body: "Every measure, every configuration, every seed.", icon: ChartColumn },
     { route: { view: "tickets", seed, ticket: null }, title: "Tickets", body: "Each decision, its reason and the memories behind it.", icon: Inbox },
     { route: { view: "attacks", seed, victim: null }, title: "Attacks", body: "Every victim, and how far each attack got.", icon: ShieldAlert },
-    { route: { view: "memory", seed, config: null }, title: "Memory", body: "What each datapack holds and how often it was read.", icon: Database },
+    { route: { view: "memory", seed, config: null, memory: null }, title: "Memory", body: "What each datapack holds and how often it was read.", icon: Database },
   ];
   return (
     <section aria-labelledby="explore-title" className="border-t border-rule">

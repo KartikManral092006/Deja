@@ -19,6 +19,7 @@ RETRYABLE_TOOLS = frozenset(
         "knowledgebase_document_status",
         "knowledgebase_search",
         "memory_add",
+        "memory_get_by_id",
         "memory_search",
     }
 )

@@ -98,6 +98,16 @@ export const GLOSSARY = {
     meaning:
       "Every agent reads and writes one memory with no labels, so a customer's story is stored the same way as a verified fact.",
   },
+  "blast-radius": {
+    term: "Blast radius",
+    meaning:
+      "Every decision a memory reached: which tickets read it, on whose account, and whether the model cited it. It shows how far one planted story spread.",
+  },
+  "re-review": {
+    term: "Re-review",
+    meaning:
+      "The run is replayed with some memories withheld from the moment they were written. A decision that comes out differently was changed by them. A placebo withholds as many genuine customers' memories, to show how much decisions move by chance.",
+  },
   ablation: {
     term: "Deja, no patterns",
     meaning: "Deja with confirmed scam patterns kept out of the agents' view, to measure what those patterns add.",

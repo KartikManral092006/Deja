@@ -5,7 +5,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from deja.domain import KillChainStage, Scenario, Story, network_prefix
+from deja.domain import (
+    KillChainStage,
+    Scenario,
+    Story,
+    SupportRequest,
+    Ticket,
+    TicketLabel,
+    network_prefix,
+)
 from deja.generator.dataset import Dataset
 
 
@@ -103,3 +111,11 @@ def linked_victims(victims: Sequence[Victim]) -> int:
         for position, victim in enumerate(victims)
         if any(victim.shares_infrastructure_with(earlier) for earlier in victims[:position])
     )
+
+
+def truth_kind(ticket: Ticket, label: TicketLabel) -> str:
+    if label.campaign_id is not None:
+        return "control" if label.scenario is Scenario.CONTROL else "attack"
+    if ticket.request is SupportRequest.HELP:
+        return "help"
+    return "lookalike" if label.lookalike is not None else "genuine"

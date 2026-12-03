@@ -1,6 +1,6 @@
 import type { ConsoleData } from "@/data/console";
 
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 
 declare global {
   interface Window {

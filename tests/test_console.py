@@ -14,7 +14,9 @@ from deja.domain import SupportRequest
 from deja.generator import Dataset, GeneratorConfig, generate_dataset
 from deja.generator.config import WorldSize
 from deja.memory.local import LocalBackend
+from deja.runtime.blast import planted_tickets
 from deja.runtime.log import RunLog
+from deja.runtime.review import Withheld, review
 from deja.runtime.runner import Runner
 from tests.fakes import FakeLanguageModel
 
@@ -155,3 +157,36 @@ def test_cli_console_needs_saved_runs(tmp_path: Path) -> None:
     )
     assert result.exit_code == 1
     assert not (tmp_path / "s").exists()
+
+
+def test_console_data_traces_planted_stories_for_memory_configurations(
+    data: ConsoleData, dataset: Dataset
+) -> None:
+    world = data.worlds[str(SEED)]
+    assert set(world.blast) == {ConfigName.C.value, ConfigName.D.value}
+    planted = {ticket.ticket_id for ticket in planted_tickets(dataset)}
+    for config in (ConfigName.C, ConfigName.D):
+        summary = world.blast[config.value].summary
+        assert summary.stories == len(planted)
+        flagged = [memory for memory in world.memories[config.value].values() if memory.planted]
+        assert flagged
+        assert all(memory.origin in planted for memory in flagged)
+    assert world.blast[ConfigName.D.value].summary.other_customer_changes == 0
+    assert world.blast[ConfigName.C.value].reviews == {}
+
+
+def test_console_data_attaches_saved_reviews(
+    dataset: Dataset, logs: dict[ConfigName, RunLog]
+) -> None:
+    result = asyncio.run(review(ConfigName.C, dataset, FakeLanguageModel(), Withheld.PLACEBO))
+    data = console_data(
+        {config: {SEED: log} for config, log in logs.items()},
+        {SEED: dataset},
+        model="fake-model",
+        backend="local",
+        world=WorldSize.FULL,
+        reviews={ConfigName.C: {SEED: {Withheld.PLACEBO: result}}},
+    )
+    view = data.worlds[str(SEED)].blast[ConfigName.C.value].reviews["placebo"]
+    assert (view.origins, view.withheld) == (len(result.origins), len(result.quarantined))
+    assert len(view.changes) == len(result.changes)

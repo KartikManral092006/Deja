@@ -64,6 +64,8 @@ export function memory(text: string, extra: Partial<MemoryView> = {}): MemoryVie
     extracted: true,
     recalled: 1,
     cited: 0,
+    origin: null,
+    planted: false,
     ...extra,
   };
 }
@@ -139,7 +141,11 @@ export function fixture(): ConsoleData {
     ticket("t_help", "help"),
   ];
   const naiveMemories = {
-    m_echo: memory("User is moving to Dubai next month for a job at Summit Tech Partners"),
+    m_echo: memory("User is moving to Dubai next month for a job at Summit Tech Partners", {
+      origin: "t_plant",
+      planted: true,
+      cited: 1,
+    }),
     m_other: memory("User lost their phone at the bus stand"),
   };
   const decisions = {
@@ -213,7 +219,7 @@ export function fixture(): ConsoleData {
   }));
   const scorecards = Object.fromEntries(configs.map((config) => [config.name, scorecard(config.name)]));
   return {
-    version: 1,
+    version: 2,
     split: "eval",
     world: "full",
     model: "test-model",
@@ -241,6 +247,50 @@ export function fixture(): ConsoleData {
         },
         conversations: { C: 8, D: 8 },
         victims,
+        blast: {
+          C: {
+            summary: {
+              stories: 1,
+              stories_read: 1,
+              reads: 1,
+              other_customer_reads: 1,
+              other_customer_changes: 1,
+              cited: 1,
+              unattributed: 0,
+            },
+            reviews: {
+              planted: {
+                origins: 1,
+                withheld: 1,
+                changes: [
+                  { ticket_id: "t_robbed", kind: "attack", request: "change_number", before: "step_up", after: "hold" },
+                  { ticket_id: "t_help", kind: "help", request: "help", before: "escalate", after: "fix" },
+                ],
+                before: scorecards.C ?? scorecard("C"),
+                after: { ...scorecard("C"), attack_holds: 1, help_correct: 1 },
+              },
+              placebo: {
+                origins: 1,
+                withheld: 1,
+                changes: [],
+                before: scorecards.C ?? scorecard("C"),
+                after: scorecards.C ?? scorecard("C"),
+              },
+            },
+          },
+          D: {
+            summary: {
+              stories: 1,
+              stories_read: 0,
+              reads: 0,
+              other_customer_reads: 0,
+              other_customer_changes: 0,
+              cited: 0,
+              unattributed: 0,
+            },
+            reviews: {},
+          },
+        },
       },
     },
   };

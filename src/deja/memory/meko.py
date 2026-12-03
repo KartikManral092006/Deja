@@ -86,6 +86,7 @@ class MekoBackend:
         customer_text: str,
         reply: str,
         reasoning: str,
+        source: str | None = None,
     ) -> None:
         datapack_id = self._datapack(pack)
         self._calls["conversation_create"] += 1
@@ -98,7 +99,7 @@ class MekoBackend:
             input=customer_text,
             output=reply,
             reasoning=reasoning,
-            seed=f"{conversation.id}:{agent_id}:{title}",
+            seed=f"{conversation.id}:{agent_id}:{source or title}",
         )
 
     async def search(self, pack: Pack, query: str, limit: int) -> list[MemoryHit]:

@@ -47,7 +47,7 @@ export function routeFor(view: View, model: Model, current: Route): Route {
     case "attacks":
       return { view: "attacks", seed, victim: null };
     case "memory":
-      return { view: "memory", seed, config: null };
+      return { view: "memory", seed, config: null, memory: null };
   }
 }
 

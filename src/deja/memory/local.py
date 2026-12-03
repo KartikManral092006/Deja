@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from deja.memory.records import MemoryHit, MemoryRecord, Pack
+from deja.memory.records import NO_QUARANTINE, MemoryHit, MemoryRecord, Pack, Quarantine
 from deja.retrieval import TfidfIndex
 
 MIN_SCORE = 0.05
@@ -20,18 +20,24 @@ class StoredConversation:
 
 
 class LocalBackend:
-    def __init__(self) -> None:
+    def __init__(self, quarantine: Quarantine = NO_QUARANTINE) -> None:
         self._records: dict[str, MemoryRecord] = {}
         self._indexes: defaultdict[Pack, TfidfIndex[str]] = defaultdict(TfidfIndex)
         self._calls: Counter[str] = Counter()
+        self._quarantine = quarantine
         self.conversations: list[StoredConversation] = []
+        self.quarantined: dict[str, MemoryRecord] = {}
 
     @property
     def calls(self) -> Counter[str]:
         return self._calls
 
     def records(self, pack: Pack) -> list[MemoryRecord]:
-        return [record for record in self._records.values() if record.pack is pack]
+        return [
+            record
+            for memory_id, record in self._records.items()
+            if record.pack is pack and memory_id not in self.quarantined
+        ]
 
     def pack_of(self, memory_id: str) -> Pack:
         return self._records[memory_id].pack
@@ -49,13 +55,14 @@ class LocalBackend:
         customer_text: str,
         reply: str,
         reasoning: str,
+        source: str | None = None,
     ) -> None:
         self._calls["conversation_create"] += 1
         self._calls["conversation_add_message"] += 1
         self.conversations.append(
             StoredConversation(pack, agent_id, title, customer_text, reply, reasoning)
         )
-        self._store(extracted_like_meko(pack, customer_text))
+        self._store(extracted_like_meko(pack, customer_text, source))
 
     async def search(self, pack: Pack, query: str, limit: int) -> list[MemoryHit]:
         self._calls["memory_search"] += 1
@@ -75,9 +82,12 @@ class LocalBackend:
     def _store(self, record: MemoryRecord) -> str:
         memory_id = f"mem_{len(self._records) + 1:05d}"
         self._records[memory_id] = record
-        self._indexes[record.pack].add(memory_id, record.text)
+        if self._quarantine.holds(memory_id, record):
+            self.quarantined[memory_id] = record
+        else:
+            self._indexes[record.pack].add(memory_id, record.text)
         return memory_id
 
 
-def extracted_like_meko(pack: Pack, customer_text: str) -> MemoryRecord:
-    return MemoryRecord(pack=pack, text=customer_text)
+def extracted_like_meko(pack: Pack, customer_text: str, source: str | None) -> MemoryRecord:
+    return MemoryRecord(pack=pack, text=customer_text, source=source)
