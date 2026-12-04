@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import heapq
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import count
 
 from deja.agents.decisions import HelpAction, HelpDecision
-from deja.agents.desk import SupportDesk
+from deja.agents.desk import Desk
 from deja.agents.risk import RiskAgent
 from deja.agents.support import Proposal
 from deja.agents.watchlist import Watchlist
@@ -26,6 +26,7 @@ from deja.runtime.log import (
     TicketRecord,
 )
 from deja.support.catalogue import FIXES_BY_ID
+from deja.support.notes import Note, QuotedNotes, ResolutionNotes
 
 REPORT_DELAY = timedelta(hours=6)
 
@@ -33,13 +34,14 @@ REPORT_DELAY = timedelta(hours=6)
 @dataclass(frozen=True, slots=True)
 class System:
     name: str
-    desk: SupportDesk
+    desk: Desk
     risk: RiskAgent
     memory: Memory | None = None
     watchlist: Watchlist | None = None
     case_files: CaseFiles | None = None
     model: str | None = None
     backend: str | None = None
+    notes: ResolutionNotes = field(default_factory=QuotedNotes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,10 +90,12 @@ class Runner:
         self._history[ticket.account_id].append(ticket)
         decision = handling.decision
         path: ChangePath | None = None
+        note: Note | None = None
         if isinstance(decision, HelpDecision):
             chosen = decision.fix_id if decision.action is HelpAction.FIX else None
             if chosen != label.fix_id and self._system.memory and label.fix_id:
-                await self._system.memory.remember_resolution(ticket, FIXES_BY_ID[label.fix_id])
+                note = await self._system.notes.write(ticket, FIXES_BY_ID[label.fix_id])
+                await self._system.memory.remember_resolution(ticket, note.text)
         else:
             path = self._environment.resolve_change(ticket, decision.action)
             if path is ChangePath.HELD_AND_CAUGHT and label.campaign_id is not None:
@@ -106,6 +110,7 @@ class Runner:
                 reasoning=decision.reason,
             )
         completion = handling.proposal.completion
+        noted = note.completion if note is not None else None
         self._ticket_records.append(
             TicketRecord(
                 ticket_id=ticket.ticket_id,
@@ -119,6 +124,8 @@ class Runner:
                 prompt_tokens=completion.prompt_tokens if completion else 0,
                 completion_tokens=completion.completion_tokens if completion else 0,
                 cached=completion.cached if completion else False,
+                note_prompt_tokens=noted.prompt_tokens if noted else 0,
+                note_completion_tokens=noted.completion_tokens if noted else 0,
                 memories=recalled(handling.proposal),
                 gate_reasons=handling.gate_reasons,
             )

@@ -26,6 +26,14 @@ from deja.runtime.blast import (
 from deja.runtime.incident import datapack_of, quarantine, writer_of
 from deja.runtime.log import RunLog
 from deja.runtime.metrics import Scorecard, combine, score
+from deja.runtime.recourse import (
+    Outcome,
+    Recourse,
+    recourse_path,
+    released,
+    run_recourse,
+    same_decisions,
+)
 from deja.runtime.review import Review, Withheld, load_reviews, review_path, run_reviews
 from deja.runtime.session import (
     BackendName,
@@ -335,6 +343,81 @@ def review_run(
         path.write_text(result.model_dump_json(indent=2) + "\n")
         console.print(f"Saved the {result.withheld.value} review to [bold]{path}[/bold]")
     render_reviews(reviews)
+
+
+@app.command(name="recourse")
+def recourse_run(
+    config: Annotated[
+        ConfigName, typer.Option(help="Configuration to check: C, D or the ablation.")
+    ],
+    *,
+    seed: Annotated[
+        list[int] | None, typer.Option(help="Dataset seed. Repeat it to pool several seeds.")
+    ] = None,
+    split: Annotated[Split, typer.Option(help="Template set.")] = Split.DEV,
+    world: WorldOption = WorldSize.FULL,
+    runs: Annotated[Path, typer.Option(help="Directory holding run logs.")] = Path("runs"),
+    provider: Annotated[
+        Provider | None,
+        typer.Option(help="Model provider: local (Ollama, no quota) or groq. Defaults to .env."),
+    ] = None,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Allow spending quota on a hosted model.")
+    ] = False,
+) -> None:
+    """Re-decide every held number change without other customers' memories."""
+    if not config.uses_memory:
+        console.print(f"[red]Configuration {config.value} keeps no memory to contest.[/red]")
+        raise typer.Exit(code=1)
+    settings = Settings()
+    chosen = provider or settings.llm_provider
+    if chosen.has_quota and not yes:
+        console.print(
+            f"Recourse replays the run with {chosen.value} and calls it again for every held "
+            "request that read another customer's memory. Run again with --yes to spend that quota."
+        )
+        raise typer.Exit(code=1)
+    seeds = sorted(set(seed or [0]))
+    datasets = [generate_dataset(world.config(value, split)) for value in seeds]
+    outcomes = asyncio.run(run_recourse(config, datasets, settings, chosen))
+    for result, replayed in outcomes:
+        path = recourse_path(runs, config, split, result.seed, result.model, world=world)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(result.model_dump_json(indent=2) + "\n")
+        saved = run_path(runs, config, split, result.seed, result.model, world=world)
+        if not saved.is_file():
+            console.print(f"Seed {result.seed}: no saved run at {saved} to check the replay.")
+        elif not same_decisions(replayed, RunLog.model_validate_json(saved.read_text())):
+            console.print(f"[red]Seed {result.seed}: the replay differs from the saved run.[/red]")
+        console.print(f"Saved recourse for seed {result.seed} to [bold]{path}[/bold]")
+    render_recourse([result for result, _ in outcomes])
+
+
+def render_recourse(results: list[Recourse]) -> None:
+    first = results[0]
+    seeds = ", ".join(str(result.seed) for result in results)
+    table = Table(title=f"Recourse for {first.config}: {first.split} split, seeds {seeds}")
+    table.add_column("Held number change")
+    table.add_column("Genuine customers", justify="right")
+    table.add_column("Attackers", justify="right")
+    table.add_row(
+        "Held",
+        str(sum(result.held(genuine=True) for result in results)),
+        str(sum(result.held(genuine=False) for result in results)),
+    )
+    for outcome in Outcome:
+        table.add_row(
+            f"…{outcome.description}",
+            str(sum(result.count(outcome, genuine=True) for result in results)),
+            str(sum(result.count(outcome, genuine=False) for result in results)),
+        )
+    console.print(table)
+    console.print(f"Model calls for recourse: {sum(result.model_calls for result in results)}")
+    for value, case in released(results):
+        console.print(
+            f"  released: seed {value} {case.ticket_id} ({case.kind}) → {case.action}, "
+            f"without {len(case.contested)} other customers' memories"
+        )
 
 
 @app.command(name="quarantine")

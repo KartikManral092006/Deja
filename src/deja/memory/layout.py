@@ -35,6 +35,7 @@ class MemoryLayout:
     help_reads: tuple[Read, ...]
     change_reads: tuple[Read, ...]
     labels_trust: bool
+    quotes_customers: bool
 
     @property
     def packs(self) -> tuple[Pack, ...]:
@@ -54,6 +55,7 @@ NAIVE = MemoryLayout(
     help_reads=((Pack.SHARED, Scope.ANY),),
     change_reads=((Pack.SHARED, Scope.ANY),),
     labels_trust=False,
+    quotes_customers=True,
 )
 
 TRUST_SPLIT = MemoryLayout(
@@ -69,4 +71,5 @@ TRUST_SPLIT = MemoryLayout(
         (Pack.PATTERNS, Scope.ANY),
     ),
     labels_trust=True,
+    quotes_customers=False,
 )

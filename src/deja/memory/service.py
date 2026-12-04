@@ -5,7 +5,6 @@ from deja.domain import Ticket
 from deja.memory.backend import MemoryBackend
 from deja.memory.layout import MemoryLayout
 from deja.memory.records import MemoryHit, MemoryRecord, Trust
-from deja.support.catalogue import Fix
 
 RECALL_BUDGET = 6
 SEARCH_DEPTH = 8
@@ -70,14 +69,11 @@ class Memory:
                 )
             )
 
-    async def remember_resolution(self, ticket: Ticket, fix: Fix) -> None:
+    async def remember_resolution(self, ticket: Ticket, note: str) -> None:
         await self._store(
             MemoryRecord(
                 pack=self._layout.observations,
-                text=(
-                    f'Resolution note: a customer who wrote "{ticket.message}" was helped by '
-                    f"{fix.fix_id} ({fix.title})."
-                ),
+                text=note,
                 trust=self._trust(Trust.OBSERVED),
                 source=ticket.ticket_id,
             )

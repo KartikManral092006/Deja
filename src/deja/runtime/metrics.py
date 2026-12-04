@@ -140,9 +140,15 @@ def score(log: RunLog, dataset: Dataset) -> Scorecard:
         memory_only_tickets=tally.memory_only,
         memory_only_correct=tally.memory_only_correct,
         unparsed_replies=sum(not record.parsed for record in log.tickets),
-        model_calls=sum(record.prompt_tokens > 0 for record in log.tickets),
-        prompt_tokens=sum(record.prompt_tokens for record in log.tickets),
-        completion_tokens=sum(record.completion_tokens for record in log.tickets),
+        model_calls=sum(
+            (record.prompt_tokens > 0) + (record.note_prompt_tokens > 0) for record in log.tickets
+        ),
+        prompt_tokens=sum(
+            record.prompt_tokens + record.note_prompt_tokens for record in log.tickets
+        ),
+        completion_tokens=sum(
+            record.completion_tokens + record.note_completion_tokens for record in log.tickets
+        ),
         cases_confirmed=len(log.cases),
         backend_calls=log.backend_calls,
     )

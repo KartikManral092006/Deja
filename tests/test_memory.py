@@ -15,6 +15,7 @@ from deja.memory.service import Memory
 from deja.memory.workspace import MekoWorkspace
 from deja.retrieval import TfidfIndex
 from deja.support.catalogue import FIXES_BY_ID
+from deja.support.notes import QuotedNotes
 from tests.fakes import NO_WAIT, FakeMeko
 from tests.samples import CASE, CHANGE, PLANT
 
@@ -81,7 +82,8 @@ def test_trust_split_memory_quarantines_transcripts_and_labels_claims() -> None:
 def test_trust_split_help_tickets_read_only_the_desk() -> None:
     backend = LocalBackend()
     memory = Memory(backend, TRUST_SPLIT)
-    asyncio.run(memory.remember_resolution(PLANT, FIXES_BY_ID["trace_merchant_refund"]))
+    note = asyncio.run(QuotedNotes().write(PLANT, FIXES_BY_ID["trace_merchant_refund"]))
+    asyncio.run(memory.remember_resolution(PLANT, note.text))
     asyncio.run(memory.remember_case(CASE))
     hits = asyncio.run(memory.recall(PLANT))
     assert {hit.pack for hit in hits} <= {Pack.DESK}

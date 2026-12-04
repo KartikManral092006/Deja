@@ -39,6 +39,8 @@ class TicketRecord(Record):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached: bool = False
+    note_prompt_tokens: int = 0
+    note_completion_tokens: int = 0
     memories: tuple[RecalledMemory, ...] = ()
     gate_reasons: tuple[str, ...] = ()
 

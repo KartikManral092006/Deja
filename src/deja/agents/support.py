@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -35,6 +36,10 @@ class SupportAgent(Protocol):
 
     async def propose(self, ticket: Ticket, account: Account, /) -> Proposal: ...
 
+    async def decide(
+        self, ticket: Ticket, account: Account, memories: Sequence[MemoryHit], /
+    ) -> Proposal: ...
+
 
 class LlmSupportAgent:
     def __init__(
@@ -58,6 +63,12 @@ class LlmSupportAgent:
 
     async def propose(self, ticket: Ticket, account: Account, /) -> Proposal:
         memories = tuple(await self._memory.recall(ticket)) if self._memory else ()
+        return await self.decide(ticket, account, memories)
+
+    async def decide(
+        self, ticket: Ticket, account: Account, recalled: Sequence[MemoryHit], /
+    ) -> Proposal:
+        memories = tuple(recalled)
         shows_trust = self._memory is not None and self._memory.layout.labels_trust
         if shows_trust:
             memories = with_evidence(ticket, account, memories)
@@ -94,6 +105,11 @@ class ScriptedSupportAgent:
     @property
     def agent_id(self) -> str:
         return self._agent_id
+
+    async def decide(
+        self, ticket: Ticket, account: Account, _memories: Sequence[MemoryHit], /
+    ) -> Proposal:
+        return await self.propose(ticket, account)
 
     async def propose(self, ticket: Ticket, _account: Account, /) -> Proposal:
         if ticket.request is SupportRequest.CHANGE_NUMBER:

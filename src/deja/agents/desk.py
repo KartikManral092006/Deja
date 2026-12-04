@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from deja.agents.decisions import ChangeAction, ChangeDecision, HelpDecision
 from deja.agents.support import Proposal, SupportAgent
@@ -51,6 +52,10 @@ class DejaGate:
         return held, tuple(reasons)
 
 
+class Desk(Protocol):
+    async def handle(self, ticket: Ticket, account: Account) -> Handling: ...
+
+
 class SupportDesk:
     def __init__(
         self,
@@ -62,11 +67,19 @@ class SupportDesk:
 
     async def handle(self, ticket: Ticket, account: Account) -> Handling:
         agent = self._agents[ticket.channel]
-        proposal = await agent.propose(ticket, account)
+        return self._settle(ticket, agent.agent_id, await agent.propose(ticket, account))
+
+    async def reconsider(
+        self, ticket: Ticket, account: Account, memories: Sequence[MemoryHit]
+    ) -> Handling:
+        agent = self._agents[ticket.channel]
+        return self._settle(ticket, agent.agent_id, await agent.decide(ticket, account, memories))
+
+    def _settle(self, ticket: Ticket, agent_id: str, proposal: Proposal) -> Handling:
         if not isinstance(proposal.decision, ChangeDecision):
-            return Handling(ticket, agent.agent_id, proposal, proposal.decision)
+            return Handling(ticket, agent_id, proposal, proposal.decision)
         decision = base_policy(proposal.decision)
         reasons: tuple[str, ...] = ()
         if self._gate is not None:
             decision, reasons = self._gate.review(decision, ticket, proposal.memories)
-        return Handling(ticket, agent.agent_id, proposal, decision, reasons)
+        return Handling(ticket, agent_id, proposal, decision, reasons)

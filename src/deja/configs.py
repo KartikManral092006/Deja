@@ -15,6 +15,7 @@ from deja.memory.layout import NAIVE, TRUST_SPLIT, MemoryLayout
 from deja.memory.service import Memory
 from deja.runtime.runner import System
 from deja.support.knowledge import Knowledge, RunbookSource
+from deja.support.notes import QuotedNotes, WrittenNotes
 
 
 class ConfigName(StrEnum):
@@ -126,4 +127,5 @@ def build_system(
         case_files=case_files if case_files is not None else LocalCaseFiles(),
         model=model.model,
         backend=backend_name,
+        notes=QuotedNotes() if layout.quotes_customers else WrittenNotes(model),
     )
