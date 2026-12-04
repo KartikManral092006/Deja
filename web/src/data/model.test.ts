@@ -142,6 +142,8 @@ describe("blastTotals", () => {
     expect(naive?.planted).toEqual({
       changes: 2,
       numberChanges: 1,
+      numberRead: 1,
+      numberReadForAttacker: 1,
       attackHolds: [0, 1],
       genuineHolds: [0, 0],
       helpFixed: [0, 1],

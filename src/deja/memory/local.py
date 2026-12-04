@@ -42,6 +42,13 @@ class LocalBackend:
     def pack_of(self, memory_id: str) -> Pack:
         return self._records[memory_id].pack
 
+    def held_by(self, quarantine: Quarantine) -> frozenset[str]:
+        return frozenset(
+            memory_id
+            for memory_id, record in self._records.items()
+            if quarantine.holds(memory_id, record)
+        )
+
     async def add(self, record: MemoryRecord) -> str:
         self._calls["memory_add"] += 1
         return self._store(record)

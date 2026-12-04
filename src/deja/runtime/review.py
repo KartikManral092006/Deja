@@ -53,6 +53,7 @@ class DecisionChange(Record):
     after_fix: str | None = None
     before_path: ChangePath | None = None
     after_path: ChangePath | None = None
+    read_withheld: bool = False
 
 
 class Review(Record):
@@ -74,6 +75,10 @@ class Review(Record):
         return tuple(
             change for change in self.changes if change.request is SupportRequest.CHANGE_NUMBER
         )
+
+    @property
+    def number_changes_read(self) -> tuple[DecisionChange, ...]:
+        return tuple(change for change in self.number_changes if change.read_withheld)
 
 
 async def replay(
@@ -100,7 +105,7 @@ async def review(
         raise ValueError("name a memory exactly when withholding one memory")
     origins = withheld_origins(dataset, withheld)
     memory_ids = (memory_id,) if memory_id is not None else ()
-    baseline, _ = await replay(config, dataset, model, NO_QUARANTINE)
+    baseline, original = await replay(config, dataset, model, NO_QUARANTINE)
     quarantine = Quarantine(memory_ids=frozenset(memory_ids), sources=frozenset(origins))
     counterfactual, backend = await replay(config, dataset, model, quarantine)
     generated = dataset.config
@@ -113,7 +118,7 @@ async def review(
         origins=origins,
         memory_ids=memory_ids,
         quarantined=tuple(backend.quarantined),
-        changes=compare(baseline, counterfactual, dataset),
+        changes=compare(baseline, counterfactual, dataset, original.held_by(quarantine)),
         before=score(baseline, dataset),
         after=score(counterfactual, dataset),
         model_calls=sum(not record.cached for record in counterfactual.tickets),
@@ -145,7 +150,9 @@ def placebo_tickets(dataset: Dataset, count: int) -> list[Ticket]:
     return [ticket for ticket in pool if ticket.ticket_id in chosen]
 
 
-def compare(before: RunLog, after: RunLog, dataset: Dataset) -> tuple[DecisionChange, ...]:
+def compare(
+    before: RunLog, after: RunLog, dataset: Dataset, withheld: frozenset[str] = frozenset()
+) -> tuple[DecisionChange, ...]:
     tickets = {ticket.ticket_id: ticket for ticket in dataset.tickets}
     labels = {label.ticket_id: label for label in dataset.ticket_labels}
     revised = {record.ticket_id: record for record in after.tickets}
@@ -170,6 +177,7 @@ def compare(before: RunLog, after: RunLog, dataset: Dataset) -> tuple[DecisionCh
                 after_fix=other.fix_id,
                 before_path=record.path,
                 after_path=other.path,
+                read_withheld=any(memory.memory_id in withheld for memory in record.memories),
             )
         )
     return tuple(changes)

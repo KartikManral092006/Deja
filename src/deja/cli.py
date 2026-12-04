@@ -630,6 +630,10 @@ def render_reviews(reviews: list[Review]) -> None:
         ("Decisions changed", [str(len(r.changes)) for r in reviews]),
         ("Number-change decisions changed", [str(len(r.number_changes)) for r in reviews]),
         (
+            "…that had read a withheld memory",
+            [str(len(r.number_changes_read)) for r in reviews],
+        ),
+        (
             "Attackers held",
             [f"{r.before.attack_holds} → {r.after.attack_holds}" for r in reviews],
         ),
@@ -658,4 +662,5 @@ def render_reviews(reviews: list[Review]) -> None:
             console.print(
                 f"  {result.withheld.value}: {change.ticket_id} ({change.kind}) "
                 f"{change.before} → {change.after}"
+                f"{', had read a withheld memory' if change.read_withheld else ''}"
             )

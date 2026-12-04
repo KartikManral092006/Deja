@@ -138,7 +138,13 @@ uv run deja review --config C --split eval --seed 101                      # rep
 uv run deja quarantine --config C --split eval --seed 101 --memory <id> --reason "planted story"   # on a kept Meko run
 ```
 
-Across the three evaluation seeds, planted stories reached **84 number-change requests on other customers' accounts in naive memory, and none in Deja**. Tracing also found a path we hadn't designed for: Deja's resolution notes quote the customer's message, so planted asides reached 250 other customers' help tickets, though never a number change. [Blast radius](docs/blast-radius.md) explains the trace, the replay and its placebo, and the quarantine.
+Across the three evaluation seeds, planted stories reached **84 number-change requests on other customers' accounts in naive memory, and none in Deja**.
+
+Reaching a decision is not the same as changing it. Replaying the runs without the planted stories changed 6 of those 84 decisions, and none in the attacker's favour: in 3 of them, the story had made the agent hold a genuine customer who would otherwise only have been asked to verify. A placebo was more telling. Withholding genuine customers' help tickets moved 18 number decisions in naive memory, against 1 in Deja, whose number changes never search the desk's memories.
+
+Tracing also found a path we hadn't designed for. Deja's resolution notes quote the customer's message, so planted asides reached 250 other customers' help tickets, though never a number change.
+
+[Blast radius](docs/blast-radius.md) explains the trace, the replay and its placebo, and the quarantine.
 
 ## Analyst console
 

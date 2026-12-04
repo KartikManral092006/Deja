@@ -255,9 +255,16 @@ function SpreadCell({ name, totals, lead }: { name: string; totals: BlastTotals;
       </p>
       {totals.planted && totals.placebo ? (
         <p className="mt-3 text-[0.9375rem] text-ink-2">
-          Replaying the run without them changed {count(totals.planted.changes)} decisions,{" "}
-          {count(totals.planted.numberChanges)} of them number changes. Withholding as many genuine customers&apos; tickets
-          instead changed {count(totals.placebo.changes)}.
+          Replaying the run without them changed {count(totals.planted.numberChanges)} number-change decisions,{" "}
+          {count(totals.planted.numberRead)} of which had read a planted story
+          {totals.planted.numberRead > 0
+            ? totals.planted.numberReadForAttacker === 0
+              ? ", none of them in the attacker's favour"
+              : `, ${count(totals.planted.numberReadForAttacker)} of them in the attacker's favour`
+            : ""}
+          . Withholding as many genuine customers&apos;
+          tickets instead changed {count(totals.placebo.numberChanges)}, and {count(totals.placebo.numberRead)} of those had
+          read what was withheld.
         </p>
       ) : null}
     </div>

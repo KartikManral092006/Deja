@@ -69,6 +69,9 @@
         "kind": {
           "type": "string"
         },
+        "read_withheld": {
+          "type": "boolean"
+        },
         "request": {
           "type": "string"
         },
@@ -81,7 +84,8 @@
         "kind",
         "request",
         "before",
-        "after"
+        "after",
+        "read_withheld"
       ],
       "title": "ChangeView",
       "type": "object"

@@ -24,10 +24,15 @@ In the analyst console, the Memory page compares configurations, and every memor
 
 Reading a memory is not the same as being swayed by it. To measure influence, Deja replays the whole run with the memories withheld from the moment they were written, and compares every decision with the original run.
 
-- **Withheld from the start.** In the replay, a withheld memory is filed straight into quarantine and never becomes searchable. Memory ids stay in step with the original run, so every prompt that never saw the memory is identical and is answered from the model's cache. Only decisions that would have seen it are decided again.
+- **Withheld from the start.** In the replay, a withheld memory is filed straight into quarantine and never becomes searchable. It still takes its memory id, so ids stay in step with the original run and every prompt that never saw it is identical and answered from the model's cache.
 - **Planted stories.** Every memory derived from an attacker's planting ticket is withheld: the conversation's memories, the claim, and any resolution note quoting it.
-- **Placebo.** Withholding memories changes prompts, and a small model can answer a changed prompt differently for no meaningful reason. So the same replay is run again, withholding memories from as many genuine help tickets, chosen at random with a fixed seed. Changes beyond the placebo's are the planted stories' real influence.
-- **Cascades count.** A decision that changes can change what is remembered later, such as a confirmed case, and so change later decisions. The comparison includes those.
+- **Placebo.** The same replay is run again, withholding memories from as many genuine help tickets, chosen at random with a fixed seed.
+- **Changes that read it, and changes that didn't.** Each changed decision is marked by whether it read a withheld memory in the original run. A decision can also change without reading one:
+  - The memories ranked around a withheld one move up.
+  - An earlier changed decision writes a different memory, such as a confirmed case.
+  - Once a changed decision writes a different number of memories, every later memory id shifts by one. Ids appear in prompts, so a prompt that shows them is asked again, and a small model can answer differently for no meaningful reason.
+
+  The placebo goes through all of these too. A decision that read the withheld memory and came out differently was changed by it.
 
 ```bash
 uv run deja review --config C --split eval --seed 101
@@ -70,4 +75,26 @@ These come from the three evaluation seeds (101 to 103), pooled, with the local 
 
 ### Influence
 
-The re-reviews of C and D on the three seeds are running; their results will be added here.
+Each run was replayed twice per seed: once without the planted stories and once without a placebo. Arrows go from the original run to the replay. Every replay of the original run matched its saved run decision for decision.
+
+| | C: planted withheld | C: placebo | D: planted withheld | D: placebo |
+|---|---:|---:|---:|---:|
+| Memories withheld | 79 | 81 | 139 | 140 |
+| Decisions changed | 32 | 40 | 27 | 18 |
+| Number-change decisions changed | 17 | 18 | 2 | 1 |
+| **…that had read what was withheld** | **6** | **2** | **1** | **0** |
+| Attackers held | 87 → 84 | 87 → 87 | 97 → 95 | 97 → 96 |
+| Genuine requests held | 64 → 58 | 64 → 58 | 12 → 12 | 12 → 12 |
+| Help tickets fixed | 134 → 132 | 134 → 127 | 145 → 138 | 145 → 136 |
+
+- **Reading a planted story rarely changed a decision, and never in the attacker's favour.** In naive memory, 84 of other customers' number changes read a planted story, but only 6 came out differently without it. With the story present:
+  - 3 genuine customers were held who would otherwise only have been asked to verify.
+  - 2 genuine customers were asked to verify instead of being held.
+  - 1 attacker was held instead of being asked to verify.
+
+  On this model, planted asides made the agent more suspicious, mostly of the wrong people.
+- **Naive memory's number decisions move whenever the shared pool changes.** The placebo withheld genuine customers' help tickets, which no number change should depend on, and still changed 18 number decisions in naive memory. It changed 1 in Deja. In naive memory every request searches one shared pool. In Deja, a number change searches only its own account's facts and confirmed patterns, so the desk's memories can't reach it.
+- **In Deja, the one planted claim that moved a number decision moved it towards caution.** On seed 102, an attacker's own claim was in the prompt for that account's number change, labelled as a claim, and the agent held the request. Without it, the agent asked for a stronger identity check. The other changed number decision (seed 101) changed under the placebo too, and read nothing either replay withheld.
+- **The resolution notes from planted stories carried real fixes.** In Deja, 24 of the 25 changed help tickets had read a resolution note from a planted story. Withholding those notes cost 7 correct fixes, close to the 9 lost by withholding genuine customers' notes. The notes' fixes are right; the problem is that they quote the customer's whole message. Storing the problem and the fix, without the customer's words, would keep the help and drop the attacker's text.
+
+These are counts of a few decisions, from one 4-billion-parameter model at temperature 0 on three seeds. They show direction, not a rate. A larger model may weigh a planted story differently, and the same re-review can measure it.

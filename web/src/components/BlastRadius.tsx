@@ -33,7 +33,7 @@ export function BlastComparison({ model, seed }: { model: Model; seed: string })
               Of those, number changes
             </th>
             <th scope="col" className="px-5 py-3 text-right font-medium">
-              Changed when withheld
+              Number decisions changed when withheld
             </th>
             <th scope="col" className="px-5 py-3 text-right font-medium">
               Changed by the placebo
@@ -58,8 +58,12 @@ export function BlastComparison({ model, seed }: { model: Model; seed: string })
                   {count(totals.otherChanges)}
                 </span>
               </td>
-              <td className="px-5 py-3 text-right tabular-nums text-ink-2">{changed(totals.planted)}</td>
-              <td className="px-5 py-3 text-right tabular-nums text-ink-2">{changed(totals.placebo)}</td>
+              <td className="px-5 py-3 text-right tabular-nums text-ink-2">
+                <Changed review={totals.planted} />
+              </td>
+              <td className="px-5 py-3 text-right tabular-nums text-ink-2">
+                <Changed review={totals.placebo} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -68,9 +72,14 @@ export function BlastComparison({ model, seed }: { model: Model; seed: string })
   );
 }
 
-function changed(review: ReviewTotals | null): string {
-  if (!review) return "Not reviewed";
-  return `${count(review.changes)} (${count(review.numberChanges)} number ${review.numberChanges === 1 ? "change" : "changes"})`;
+function Changed({ review }: { review: ReviewTotals | null }) {
+  if (!review) return <>Not reviewed</>;
+  return (
+    <>
+      <span className="text-ink">{count(review.numberChanges)}</span>
+      <span className="block text-xs text-ink-3">{count(review.numberRead)} had read what was withheld</span>
+    </>
+  );
 }
 
 export function MemoryTrace({

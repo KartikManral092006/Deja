@@ -105,6 +105,7 @@ class ChangeView(Record):
     request: str
     before: str
     after: str
+    read_withheld: bool
 
 
 class ReviewView(Record):
@@ -273,6 +274,7 @@ def review_view(result: Review) -> ReviewView:
                 request=change.request.value,
                 before=change.before,
                 after=change.after,
+                read_withheld=change.read_withheld,
             )
             for change in result.changes
         ),

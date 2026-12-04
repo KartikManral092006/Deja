@@ -102,6 +102,7 @@ export interface ChangeView {
   after: string;
   before: string;
   kind: string;
+  read_withheld: boolean;
   request: string;
   ticket_id: string;
 }

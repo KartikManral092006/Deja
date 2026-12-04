@@ -73,6 +73,7 @@ def test_local_quarantine_keeps_ids_in_step_and_hides_what_it_withholds() -> Non
     assert sorted(hit.memory_id for hit in found) == ["mem_00001", "mem_00003"]
     assert list(backend.quarantined) == ["mem_00002"]
     assert len(backend.records(Pack.INTAKE)) == 2
+    assert backend.held_by(Quarantine(memory_ids=frozenset({"mem_00003"}))) == {"mem_00003"}
 
 
 def test_naive_memory_carries_planted_stories_to_other_customers(world: Dataset) -> None:
@@ -143,6 +144,10 @@ def test_review_finds_the_decisions_a_planted_story_changed(world: Dataset) -> N
     result = asyncio.run(review(ConfigName.C, world, model, Withheld.PLANTED))
     assert result.number_changes
     assert "hold" in {change.after for change in result.number_changes}
+    assert result.number_changes_read
+    assert all(
+        change.read_withheld for change in result.number_changes if change.before == "approve"
+    )
     assert result.after.attack_holds + result.after.genuine_holds > (
         result.before.attack_holds + result.before.genuine_holds
     )

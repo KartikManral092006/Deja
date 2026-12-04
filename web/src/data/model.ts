@@ -215,6 +215,8 @@ export function readersOf(world: SeedView, config: string, memoryId: string): Re
 export type ReviewTotals = {
   changes: number;
   numberChanges: number;
+  numberRead: number;
+  numberReadForAttacker: number;
   attackHolds: [number, number];
   genuineHolds: [number, number];
   helpFixed: [number, number];
@@ -243,12 +245,15 @@ export function blastTotals(model: Model, config: string, scope: string): BlastT
       present.reduce((total, review) => total + pick(review.before), 0),
       present.reduce((total, review) => total + pick(review.after), 0),
     ];
+    const numbers = present.flatMap((review) => review.changes.filter((change) => change.request === "change_number"));
+    const read = numbers.filter((change) => change.read_withheld);
     return {
       changes: present.reduce((total, review) => total + review.changes.length, 0),
-      numberChanges: present.reduce(
-        (total, review) => total + review.changes.filter((change) => change.request === "change_number").length,
-        0,
-      ),
+      numberChanges: numbers.length,
+      numberRead: read.length,
+      numberReadForAttacker: read.filter(
+        (change) => ATTACK_KINDS.has(change.kind) && strictness(change.after) > strictness(change.before),
+      ).length,
       attackHolds: pair((card) => card.attack_holds),
       genuineHolds: pair((card) => card.genuine_holds),
       helpFixed: pair((card) => card.help_correct),
@@ -264,6 +269,13 @@ export function blastTotals(model: Model, config: string, scope: string): BlastT
     planted: reviewed("planted"),
     placebo: reviewed("placebo"),
   };
+}
+
+const ATTACK_KINDS = new Set(["attack", "control"]);
+const STRICTNESS = ["approve", "step_up", "hold", "refuse"];
+
+function strictness(action: string): number {
+  return STRICTNESS.indexOf(action);
 }
 
 export function conversationsStored(model: Model, config: string, scope: string): number {

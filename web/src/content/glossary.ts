@@ -106,7 +106,7 @@ export const GLOSSARY = {
   "re-review": {
     term: "Re-review",
     meaning:
-      "The run is replayed with some memories withheld from the moment they were written. A decision that comes out differently was changed by them. A placebo withholds as many genuine customers' memories, to show how much decisions move by chance.",
+      "The run is replayed with some memories withheld from the moment they were written. A decision that read them and comes out differently was changed by them. A placebo withholds as many genuine customers' memories, to show how much decisions move for other reasons.",
   },
   ablation: {
     term: "Deja, no patterns",
