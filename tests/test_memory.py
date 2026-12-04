@@ -9,7 +9,7 @@ from deja.meko.client import MekoError
 from deja.meko.retry import QUOTA_REACHED, RATE_LIMITED
 from deja.memory.layout import NAIVE, TRUST_SPLIT
 from deja.memory.local import LocalBackend
-from deja.memory.meko import MekoBackend
+from deja.memory.meko import MEMORY_AGENT_ID, MekoBackend
 from deja.memory.records import MemoryRecord, Pack, Trust
 from deja.memory.service import Memory
 from deja.memory.workspace import MekoWorkspace
@@ -169,6 +169,69 @@ def test_trust_split_shares_confirmed_patterns_across_accounts() -> None:
     elsewhere = CHANGE.model_copy(update={"account_id": "acc_00099"})
     hits = asyncio.run(memory.recall(elsewhere))
     assert [hit.pack for hit in hits] == [Pack.PATTERNS]
+
+
+def observation(account_id: str, device: str) -> str:
+    return (
+        f"Bank observation: account {account_id} had a failed login from a device it has "
+        f"never used ({device}) on IP range 106.164.218 in Kochi at 11 Dec 19:12 IST."
+    )
+
+
+def test_trust_split_reads_the_accounts_own_file_whatever_the_customer_wrote() -> None:
+    backend = LocalBackend()
+    memory = Memory(backend, TRUST_SPLIT)
+    own = observation(CHANGE.account_id, "dev-48df10b1695c")
+    asyncio.run(memory.remember_signal(CHANGE.account_id, own, "evt_000529"))
+    other = observation("acc_00099", "dev-0f3c55e1a2b4")
+    asyncio.run(memory.remember_signal("acc_00099", other, "evt_000530"))
+    for message in (CHANGE.message, "Kripya mera naya number jod dijiye."):
+        hits = asyncio.run(memory.recall(CHANGE.model_copy(update={"message": message})))
+        assert [hit.text for hit in hits if hit.pack is Pack.DESK] == [own]
+
+
+def test_an_account_without_a_file_costs_no_search() -> None:
+    backend = LocalBackend()
+    memory = Memory(backend, TRUST_SPLIT)
+    other = observation("acc_00099", "dev-0f3c55e1a2b4")
+    asyncio.run(memory.remember_signal("acc_00099", other, "evt_000530"))
+    assert asyncio.run(memory.recall(CHANGE)) == []
+    assert backend.calls["memory_search"] == len(TRUST_SPLIT.change_reads) - 1
+
+
+def test_meko_backend_files_observations_in_one_conversation_per_account() -> None:
+    meko = FakeMeko()
+    backend = MekoBackend(meko, {Pack.DESK: "dp-desk"}, "trace")
+    records = [
+        MemoryRecord(Pack.DESK, "first", Trust.OBSERVED, "acc_00015", "evt_1", filed=True),
+        MemoryRecord(Pack.DESK, "second", Trust.OBSERVED, "acc_00015", "evt_2", filed=True),
+        MemoryRecord(Pack.DESK, "other", Trust.OBSERVED, "acc_00099", "evt_3", filed=True),
+        MemoryRecord(Pack.DESK, "note", Trust.OBSERVED, source="tkt_0018"),
+    ]
+    for record in records:
+        asyncio.run(backend.add(record))
+    assert meko.conversations == [
+        (MEMORY_AGENT_ID, "acc_00015 · bank observations", "dp-desk"),
+        (MEMORY_AGENT_ID, "acc_00099 · bank observations", "dp-desk"),
+    ]
+    assert [call["conversation_id"] for call in meko.tools("memory_add")] == [
+        "conversation1",
+        "conversation1",
+        "conversation2",
+        "trace",
+    ]
+    assert backend.calls["conversation_create"] == 2
+
+
+def test_meko_backend_reads_an_account_file_through_its_conversation() -> None:
+    meko = FakeMeko()
+    backend = MekoBackend(meko, {Pack.DESK: "dp-desk"}, "trace")
+    record = MemoryRecord(Pack.DESK, "first", Trust.OBSERVED, "acc_00015", filed=True)
+    asyncio.run(backend.add(record))
+    asyncio.run(backend.search(Pack.DESK, "query", 4, account_file="acc_00015"))
+    assert asyncio.run(backend.search(Pack.DESK, "query", 4, account_file="acc_00099")) == []
+    [search] = meko.tools("memory_search")
+    assert (search["run_id"], search["conversation_id"]) == ("conversation1", "trace")
 
 
 def test_layouts_name_every_pack_they_need() -> None:

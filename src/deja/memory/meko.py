@@ -60,6 +60,7 @@ class MekoBackend:
         self._trace = trace_conversation_id
         self._retry = retry
         self._calls: Counter[str] = Counter()
+        self._files: dict[tuple[Pack, str], str] = {}
 
     @property
     def calls(self) -> Counter[str]:
@@ -69,7 +70,7 @@ class MekoBackend:
         payload = await self._call(
             "memory_add",
             text=record.text,
-            conversation_id=self._trace,
+            conversation_id=await self._conversation_for(record),
             agent_id=MEMORY_AGENT_ID,
             datapack_id=self._datapack(record.pack),
             metadata=json.dumps(record.metadata()),
@@ -102,16 +103,38 @@ class MekoBackend:
             seed=f"{conversation.id}:{agent_id}:{source or title}",
         )
 
-    async def search(self, pack: Pack, query: str, limit: int) -> list[MemoryHit]:
-        payload = await self._call(
-            "memory_search",
-            query=query,
-            conversation_id=self._trace,
-            agent_id=MEMORY_AGENT_ID,
-            datapack_id=self._datapack(pack),
-            limit=limit,
-        )
+    async def search(
+        self, pack: Pack, query: str, limit: int, *, account_file: str | None = None
+    ) -> list[MemoryHit]:
+        arguments: dict[str, JsonValue] = {
+            "query": query,
+            "conversation_id": self._trace,
+            "agent_id": MEMORY_AGENT_ID,
+            "datapack_id": self._datapack(pack),
+            "limit": limit,
+        }
+        if account_file is not None:
+            filed = self._files.get((pack, account_file))
+            if filed is None:
+                return []
+            arguments["run_id"] = filed
+        payload = await self._call("memory_search", **arguments)
         return [to_hit(pack, found) for found in SearchResult.model_validate(payload).results]
+
+    async def _conversation_for(self, record: MemoryRecord) -> str:
+        if record.account_file is None:
+            return self._trace
+        return await self._file(record.pack, record.account_file)
+
+    async def _file(self, pack: Pack, account_id: str) -> str:
+        key = (pack, account_id)
+        if key not in self._files:
+            self._calls["conversation_create"] += 1
+            conversation = await self._client.create_conversation(
+                MEMORY_AGENT_ID, f"{account_id} · bank observations", self._datapack(pack)
+            )
+            self._files[key] = conversation.id
+        return self._files[key]
 
     async def _call(self, tool: str, **arguments: JsonValue) -> JsonValue:
         return await call_with_retry(self._client, tool, self._calls, self._retry, **arguments)

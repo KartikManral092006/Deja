@@ -26,6 +26,11 @@ class MemoryRecord:
     account_id: str | None = None
     source: str | None = None
     case_file: str | None = None
+    filed: bool = False
+
+    @property
+    def account_file(self) -> str | None:
+        return self.account_id if self.filed else None
 
     def metadata(self) -> dict[str, str]:
         fields = {

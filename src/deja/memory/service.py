@@ -3,11 +3,15 @@ from __future__ import annotations
 from deja.cases import CaseReport
 from deja.domain import Ticket
 from deja.memory.backend import MemoryBackend
-from deja.memory.layout import MemoryLayout
-from deja.memory.records import MemoryHit, MemoryRecord, Trust
+from deja.memory.layout import MemoryLayout, Scope
+from deja.memory.records import MemoryHit, MemoryRecord, Pack, Trust
 
 RECALL_BUDGET = 6
 SEARCH_DEPTH = 8
+FILE_QUERY = (
+    "Bank observations about account {account_id}: logins from devices it has never used "
+    "and activity from watchlisted networks"
+)
 
 
 class Memory:
@@ -31,12 +35,23 @@ class Memory:
     async def recall(self, ticket: Ticket) -> list[MemoryHit]:
         reads = self._layout.reads(ticket.request)
         per_read = max(1, RECALL_BUDGET // len(reads))
-        query = f"{ticket.account_id} {ticket.message}"
         hits: list[MemoryHit] = []
         for pack, scope in reads:
-            found = await self._backend.search(pack, query, SEARCH_DEPTH)
+            found = await self._read(pack, scope, ticket)
             hits += [hit for hit in found if scope.admits(hit, ticket.account_id)][:per_read]
         return sorted(hits, key=lambda hit: hit.score, reverse=True)
+
+    async def _read(self, pack: Pack, scope: Scope, ticket: Ticket) -> list[MemoryHit]:
+        if scope is Scope.ACCOUNT_FILE:
+            return await self._backend.search(
+                pack,
+                FILE_QUERY.format(account_id=ticket.account_id),
+                SEARCH_DEPTH,
+                account_file=ticket.account_id,
+            )
+        return await self._backend.search(
+            pack, f"{ticket.account_id} {ticket.message}", SEARCH_DEPTH
+        )
 
     async def remember_conversation(
         self,
@@ -87,6 +102,7 @@ class Memory:
                 trust=self._trust(Trust.OBSERVED),
                 account_id=account_id,
                 source=source,
+                filed=True,
             )
         )
 

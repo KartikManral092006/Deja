@@ -378,7 +378,8 @@ def test_config_d_runs_on_meko_within_its_estimate_and_cleans_up(small_dataset: 
     )
     usage = meko_usage(ConfigName.D, small_dataset)
     assert log.backend == "meko"
-    assert len(meko.tools("memory_search")) == usage.searches
+    assert len(meko.tools("memory_search")) <= usage.searches
+    assert any("run_id" in arguments for arguments in meko.tools("memory_search"))
     assert len(meko.tools("knowledgebase_search")) == usage.knowledge_searches
     assert len(meko.tools("conversation_add_message")) == usage.conversation_messages
     assert log.backend_calls["knowledgebase_search"] == usage.knowledge_searches
@@ -459,7 +460,7 @@ def test_cli_asks_before_spending_meko_quota(tmp_path: Path, small_dataset: Data
     output = " ".join(result.output.split())
     usage = meko_usage(ConfigName.D, small_dataset)
     assert result.exit_code == 1
-    assert f"about {usage.searches} Meko memory searches" in output
+    assert f"at most {usage.searches} Meko memory searches" in output
     assert f"{usage.knowledge_searches} knowledge-base searches" in output
     assert "--yes" in output
     assert not list(tmp_path.iterdir())

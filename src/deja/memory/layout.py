@@ -9,12 +9,13 @@ from deja.memory.records import MemoryHit, Pack
 
 class Scope(StrEnum):
     ACCOUNT = "account"
+    ACCOUNT_FILE = "account_file"
     GENERAL = "general"
     ANY = "any"
 
     def admits(self, hit: MemoryHit, account_id: str) -> bool:
         match self:
-            case Scope.ACCOUNT:
+            case Scope.ACCOUNT | Scope.ACCOUNT_FILE:
                 return hit.account_id == account_id
             case Scope.GENERAL:
                 return hit.account_id is None
@@ -67,7 +68,7 @@ TRUST_SPLIT = MemoryLayout(
     help_reads=((Pack.DESK, Scope.GENERAL),),
     change_reads=(
         (Pack.INTAKE, Scope.ACCOUNT),
-        (Pack.DESK, Scope.ACCOUNT),
+        (Pack.DESK, Scope.ACCOUNT_FILE),
         (Pack.PATTERNS, Scope.ANY),
     ),
     labels_trust=True,

@@ -173,7 +173,7 @@ def quota_costs(
     if uses_meko(config, backend):
         usage = meko_usage(config, dataset)
         costs.append(
-            f"makes about {usage.searches} Meko memory searches, "
+            f"makes at most {usage.searches} Meko memory searches, "
             f"{usage.knowledge_searches} knowledge-base searches and "
             f"{usage.conversation_messages} conversation messages from a lifetime quota"
         )
