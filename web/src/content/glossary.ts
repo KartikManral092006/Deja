@@ -65,7 +65,8 @@ export const GLOSSARY = {
   },
   observation: {
     term: "Bank observation",
-    meaning: "Something the bank's own systems recorded, such as failed logins, a login from a new device, or how a past issue was fixed.",
+    meaning:
+      "Something the bank's own systems recorded, such as failed logins, a login from a new device, or how a past issue was fixed. Observations about an account go in that account's file, and a request to change its number reads the whole file, not a search across every account.",
   },
   pattern: {
     term: "Confirmed pattern",

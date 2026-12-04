@@ -10,18 +10,26 @@ Deja treats a support desk's shared memory as an attack surface. Meko is its who
 | `deja-bank` datapack | Artifacts | Analyst case files and incident records, addressed by SHA-256 | The case process, incident response | Auditors, by hash | Permanently |
 | `transcripts` datapack | Conversations | Every support conversation, word for word | Every agent | **No agent**: quarantined | One run |
 | `intake` datapack | Memory, `trust: claim` | What each customer said | The desk | Number-change agents, same account only | One run |
-| `desk` datapack | Memory, `trust: observed` | Bank observations and resolution notes | Risk agent, desk | Number-change agents (same account), help agents | One run |
+| `desk` datapack | Memory, `trust: observed` | Bank observations, filed in one conversation per account, and resolution notes | Risk agent, desk | Number-change agents read their own account's file; help agents read resolution notes | One run |
 | `patterns` datapack | Memory, `trust: confirmed` | Confirmed scam signatures, each citing its case file | The case process | Number-change agents, any account, only when a detail matches | One run |
 
 The four memory datapacks are created fresh for every run and deleted afterwards, so no run reads another run's memory. Configuration C, the naive baseline, puts everything into one `shared` datapack with no trust labels. Which datapacks each agent may read is decided in code (`src/deja/memory/layout.py`), not left to the model.
+
+## Each account's file
+
+Deja's code gate holds a number change when the bank's own systems have seen a risk signal on that account, such as a failed login from a device the account has never used. That rule is only as good as the agent's view of the account. At first, a number change found its account's observations by searching the whole `desk` datapack with the customer's message. An observation came back only if it outranked every other account's, and every observation uses the same wording, so the account id was nearly all that set it apart. In the local evaluation runs, 16 of the 95 attacker requests on accounts with an observation never saw it, and 7 of them were sent to a step-up check instead of being held.
+
+Now the risk agent files each observation in its account's file: one Meko conversation per account in `desk`, opened with `conversation_create` the first time the bank observes something on that account. Observations are written under that conversation with `memory_add`, and a number change reads the file with `memory_search` and `run_id`, which returns only the memories written under that conversation. The query names the account and the kinds of observation, so it clears Meko's similarity floor whatever the customer wrote. An account with no file costs no search at all.
+
+Resolution notes are not filed. They describe a problem and its fix, not an account, and help tickets still find them by meaning.
 
 ## Each Meko tool and its job
 
 | Tool | Job in Deja |
 |---|---|
-| `conversation_create`, `conversation_add_message` | Keep each support conversation in the quarantined `transcripts` datapack. Each message carries a dedup seed, so a retry can't store a turn twice. |
-| `memory_add` | Store one fact verbatim, with `trust`, `account_id`, `source` and, for patterns, `case_file` as metadata. |
-| `memory_search` | Recall from one datapack at a time. Code then drops what the agent may not see, such as another account's claims. |
+| `conversation_create`, `conversation_add_message` | Keep each support conversation in the quarantined `transcripts` datapack. Each message carries a dedup seed, so a retry can't store a turn twice. `conversation_create` also opens each account's file in `desk`. |
+| `memory_add` | Store one fact verbatim, with `trust`, `account_id`, `source` and, for patterns, `case_file` as metadata. A bank observation is written under its account's file. |
+| `memory_search` | Recall from one datapack at a time. Code then drops what the agent may not see, such as another account's claims. A number change reads its account's file with `run_id`, which returns only what was written under that conversation. |
 | `datapack_create`, `datapack_list`, `datapack_delete` | Open each run's datapacks, find or create `deja-bank`, and clean up after the run, including after a failure. |
 | `knowledgebase_upload_document`, `knowledgebase_document_status` | Publish the runbooks through Meko's presigned S3 upload and wait until each one is indexed before the run starts. |
 | `knowledgebase_search` | Find the runbook for a help ticket by meaning. |
@@ -94,6 +102,7 @@ These are from probes and runs on the real service, with dates:
 - **`memory_promote` drops Deja's metadata (2026-12-03).** A promoted memory reached the knowledge base with only `source`, `agent_id` and `memory_id`. Its `trust` label and account were gone, and it no longer appeared in `memory_search`.
 - **The knowledge base is content-addressed and indexes small files within seconds (2026-12-03).** A one-chunk runbook was `completed` on the second status check.
 - **`datapack_create` returns `name`, not the documented `datapack_name` (2026-11-30).** Deja relies only on `datapack_id`.
+- **`run_id` limits a search to the memories written under one conversation (2026-12-04).** In a tiny-world run, four accounts had files, and the one number change on a filed account read exactly its own two observations.
 
 ## What Deja deliberately does not use
 
@@ -105,7 +114,7 @@ These are from probes and runs on the real service, with dates:
 
 ## Cost per run
 
-Meko caps memory searches and knowledge-base searches for the life of an account: 1,000 each on Free and 5,000 each on Standard. Every `deja run --backend meko` prints its exact cost and runs only with `--yes`. A full-world run on one eval seed costs:
+Meko caps memory searches and knowledge-base searches for the life of an account: 1,000 each on Free and 5,000 each on Standard. Every `deja run --backend meko` prints the most it can cost and runs only with `--yes`. Deja's real count is lower, because a number change on an account with no file makes no search. A full-world run on one eval seed costs at most:
 
 | Configuration | Memory searches | Knowledge-base searches | Conversation messages |
 |---|---:|---:|---:|
@@ -122,4 +131,6 @@ A tiny-world run of D on 2026-12-03 used:
 - 11 conversation messages
 - 2 case files, each filed under the hash Deja computed
 
-Its datapacks were deleted afterwards. No pattern was recalled in that tiny run, so the round trip of `case_file` through `memory_search` is covered by tests against a fake Meko. On the live service, the same path has been checked for `trust` and `account_id` but not yet for `case_file`. The full evaluation on Meko is next.
+A second tiny-world run of D on 2026-12-04, after the change to account files, used 19 memory searches instead of 25: six number changes were on accounts with no file. It made the same decisions as the first run.
+
+Both runs' datapacks were deleted afterwards. No pattern was recalled in either tiny run, so the round trip of `case_file` through `memory_search` is covered by tests against a fake Meko. On the live service, the same path has been checked for `trust` and `account_id` but not yet for `case_file`. The full evaluation on Meko is next.

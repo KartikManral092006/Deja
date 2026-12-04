@@ -75,7 +75,7 @@ export const PACK_ROLES: Record<string, string> = {
   shared: "One pool for everything, unlabelled: conversations, fixes, signals and cases.",
   transcripts: "Every conversation, kept for audit. No agent reads them.",
   intake: "What customers said, labelled with their account. A claim can never approve a risky action.",
-  desk: "What the bank's own systems saw, and how past issues were fixed. Read only for the same account.",
+  desk: "What the bank's own systems saw, filed by account, and how past issues were fixed. A number change reads only its own account's file.",
   patterns: "Scams an analyst confirmed, shown only when they share a detail with the request.",
 };
 

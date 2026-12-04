@@ -32,7 +32,7 @@ const RINGS: readonly Ring[] = [
     name: "Bank observations",
     term: "observation",
     swatch: "bg-observed",
-    body: "What the bank's own systems recorded. Read only for the same account.",
+    body: "What the bank's own systems recorded, filed by account. A number change reads its own account's file.",
   },
   {
     ring: "claims",

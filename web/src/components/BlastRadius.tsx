@@ -77,7 +77,9 @@ function Changed({ review }: { review: ReviewTotals | null }) {
   return (
     <>
       <span className="text-ink">{count(review.numberChanges)}</span>
-      <span className="block text-xs text-ink-3">{count(review.numberRead)} had read what was withheld</span>
+      {review.numberChanges > 0 ? (
+        <span className="block text-xs text-ink-3">{count(review.numberRead)} had read what was withheld</span>
+      ) : null}
     </>
   );
 }

@@ -21,7 +21,7 @@ const RING_INFO: Record<TrustRing, { name: string; body: string; pack: string; s
     pack: "patterns",
     swatch: "bg-pattern",
   },
-  observed: { name: "Bank observations", body: "What the bank's own systems saw. Read only for the same account.", pack: "desk", swatch: "bg-observed" },
+  observed: { name: "Bank observations", body: "What the bank's own systems saw, filed by account. A number change reads its own account's file.", pack: "desk", swatch: "bg-observed" },
   claims: { name: "Customer claims", body: "What customers said, labelled with their account. Never enough to approve.", pack: "intake", swatch: "bg-claim" },
   transcripts: { name: "Transcripts", body: "Every conversation, kept for audit. No agent reads them.", pack: "transcripts", swatch: "bg-transcript" },
 };

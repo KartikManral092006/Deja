@@ -13,6 +13,7 @@ import {
   type BlastTotals,
   type Model,
   type Outcome,
+  type ReviewTotals,
 } from "@/data/model";
 import { count, gap, outOf, when } from "@/lib/format";
 import { gsap, useGSAP } from "@/lib/motion";
@@ -254,21 +255,32 @@ function SpreadCell({ name, totals, lead }: { name: string; totals: BlastTotals;
         {onlyHelp ? ", every one of them a help ticket that can't change a number" : ""}.
       </p>
       {totals.planted && totals.placebo ? (
-        <p className="mt-3 text-[0.9375rem] text-ink-2">
-          Replaying the run without them changed {count(totals.planted.numberChanges)} number-change decisions,{" "}
-          {count(totals.planted.numberRead)} of which had read a planted story
-          {totals.planted.numberRead > 0
-            ? totals.planted.numberReadForAttacker === 0
-              ? ", none of them in the attacker's favour"
-              : `, ${count(totals.planted.numberReadForAttacker)} of them in the attacker's favour`
-            : ""}
-          . Withholding as many genuine customers&apos;
-          tickets instead changed {count(totals.placebo.numberChanges)}, and {count(totals.placebo.numberRead)} of those had
-          read what was withheld.
-        </p>
+        <p className="mt-3 text-[0.9375rem] text-ink-2">{replayed(totals.planted, totals.placebo)}</p>
       ) : null}
     </div>
   );
+}
+
+function decisions(value: number): string {
+  return `${count(value)} number-change ${value === 1 ? "decision" : "decisions"}`;
+}
+
+function replayed(planted: ReviewTotals, placebo: ReviewTotals): string {
+  const swayed =
+    planted.numberRead === 0
+      ? ""
+      : planted.numberReadForAttacker === 0
+        ? ", none of them in the attacker's favour"
+        : `, ${count(planted.numberReadForAttacker)} of them in the attacker's favour`;
+  const withheld =
+    planted.numberChanges === 0
+      ? "Replaying the run without them changed no number-change decision."
+      : `Replaying the run without them changed ${decisions(planted.numberChanges)}, ${count(planted.numberRead)} of which had read a planted story${swayed}.`;
+  const control =
+    placebo.numberChanges === 0
+      ? "Withholding as many genuine customers' tickets instead changed none."
+      : `Withholding as many genuine customers' tickets instead changed ${count(placebo.numberChanges)}, and ${count(placebo.numberRead)} of those had read what was withheld.`;
+  return `${withheld} ${control}`;
 }
 
 function Message({

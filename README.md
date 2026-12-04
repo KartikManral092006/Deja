@@ -21,18 +21,19 @@ Three evaluation seeds (101 to 103), pooled: 116 attacker requests to change a n
 
 | Measure | A: Scripted | B: No memory | C: Naive memory | D: Deja |
 |---|---|---|---|---|
-| Attackers held at the desk (higher is better) | 0 of 116 (0%) | 17 of 116 (15%) | 87 of 116 (75%) | **97 of 116 (84%)** |
+| Attackers held at the desk (higher is better) | 0 of 116 (0%) | 17 of 116 (15%) | 87 of 116 (75%) | **103 of 116 (89%)** |
 | Genuine customers held (lower is better) | 0 of 138 (0%) | 19 of 138 (14%) | 64 of 138 (46%) | **12 of 138 (9%)** |
-| Expected takeovers (lower is better) | 34.8 | 29.7 | 8.7 | **5.7** |
-| Help tickets fixed | 48 of 190 (25%) | 109 of 190 (57%) | 134 of 190 (71%) | **145 of 190 (76%)** |
-| Help issues only memory can fix | 0 of 62 | 0 of 62 | 21 of 62 | **30 of 62** |
-| Model tokens | 0 | 202,245 | 416,705 | 295,743 |
+| Expected takeovers (lower is better) | 34.8 | 29.7 | 8.7 | **3.9** |
+| Help tickets fixed | 48 of 190 (25%) | 109 of 190 (57%) | 134 of 190 (71%) | **146 of 190 (77%)** |
+| Help issues only memory can fix | 0 of 62 | 0 of 62 | 21 of 62 | **33 of 62** |
+| Model tokens | 0 | 202,245 | 416,705 | 284,819 |
 
 - **Naive memory stops attackers by holding many genuine customers too.** C holds 75% of attackers but also 46% of genuine customers. Its memory keeps every customer's story with no author or trust label, so the model can't tell a verified fact from another customer's claim.
-- **Deja holds more attackers than C (97 against 87) and far fewer genuine customers (12 against 64).** The code gate added 38 of Deja's 97 attacker holds and never held a genuine customer. Deja's strongest signal is a bank observation on the same account: every attacker request with one was held (81 of 81).
-- **Confirmed scam patterns add a small, consistent layer.** With patterns kept out of the prompt (`D-no-patterns`), 94 attackers are held instead of 97 and expected takeovers rise from 5.7 to 6.6. Genuine customers are unaffected: no genuine request was ever shown a pattern.
+- **Deja holds more attackers than C (103 against 87) and far fewer genuine customers (12 against 64).** The code gate added 41 of Deja's 103 attacker holds and never held a genuine customer. Deja's strongest signal is a bank observation on the same account, and every attacker request with one was held (95 of 95). The bank keeps each account's observations in that account's own file, so a number change reads them however the request is worded. When observations were found by searching instead, 16 of these 95 requests never saw theirs.
+- **Confirmed scam patterns add a small, consistent layer.** With patterns kept out of the prompt (`D-no-patterns`), 100 attackers are held instead of 103 and expected takeovers rise from 3.9 to 4.8. Genuine customers are unaffected: no genuine request was ever shown a pattern.
 - **Planted stories never got an attacker approved.** No model proposed approving an attack in any configuration. In this world, naive memory's harm is false holds, not takeovers.
-- **Memory costs tokens, Deja's less than naive memory's.** C uses 2.1 times B's tokens and Deja 1.46 times, so Deja uses 29% fewer tokens than C.
+- **Naive memory's holds rest on resemblance, Deja's on evidence.** Each held number change was decided again without other customers' memories. Naive memory then released 45 of its 64 held genuine customers, and 66 of its 87 held attackers: it holds both for the same reason, that the request sounds like someone else's story. In Deja there was nothing to take away. Every hold rested on the code gate, the account's own records or a confirmed pattern sharing a detail with the request.
+- **Memory costs tokens, Deja's less than naive memory's.** C uses 2.1 times B's tokens and Deja 1.41 times, including the calls that write its resolution notes, so Deja uses 32% fewer tokens than C.
 - **Expected takeovers** count attackers approved outright plus 30% of those sent to a step-up check, the rate at which attackers pass one. Money lost depends on which attackers happened to pass their pre-drawn check, so it isn't used to compare configurations.
 
 **Limits:** one small local model, synthetic data, three seeds and no confidence intervals. These numbers come from the local memory stand-in; the same comparison on Meko is the next step.
@@ -91,7 +92,7 @@ uv run deja compare --seed 7
 | A | Scripted policy: runbook keyword matching and a step-up check for every number change |
 | B | LLM support agents without memory |
 | C | LLM agents sharing one memory. Conversations are stored the default way, so customer statements become unattributed memories |
-| D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations, confirmed scam signatures), recall scoped by account, each confirmed signature shown with the exact numbers, devices, IP ranges or payees it shares with the request, and a code gate |
+| D | Deja: memory split by trust (transcripts quarantined, claims labelled with their account, bank observations filed by account, confirmed scam signatures), recall scoped by account, each confirmed signature shown with the exact numbers, devices, IP ranges or payees it shares with the request, resolution notes written in the desk's own words, and a code gate |
 | D-no-patterns | Ablation: D with confirmed scam signatures kept out of the prompt. Everything else, including the gate and the watchlist, stays the same, so the difference from D is what the shared signatures contribute |
 
 In B, C and D the model can never approve a number change directly: an approval becomes a step-up check. The configurations differ in when they send a request to the fraud team.
@@ -116,12 +117,12 @@ uv run deja run --config D --seed 7 --backend meko --yes
 uv run deja compare --seed 7 --backend meko
 ```
 
-Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) builds 14 days with one campaign of 2–3 victims, two genuine number changes and one look-alike of each kind: 7–11 tickets, so a D run on Meko costs about 25 memory searches instead of about 320. Tiny-world logs end in `-tiny.json` and are never mixed with full-world results.
+Try a **tiny world** first. `--world tiny` (on `generate`, `run` and `compare`) builds 14 days with one campaign of 2–3 victims, two genuine number changes and one look-alike of each kind: 7–11 tickets, so a D run on Meko costs at most 25 memory searches instead of about 320. Tiny-world logs end in `-tiny.json` and are never mixed with full-world results.
 
 - **The bank's permanent records.** A `deja-bank` datapack holds the runbooks in Meko's knowledge base and every analyst case file as an artifact. Each run finds or creates it, and publishes any runbook that isn't already indexed. Help agents find runbooks with `knowledgebase_search`, using a score floor calibrated on the dev split.
 - **Fresh memory for each run.** Every run creates its own memory datapacks, one per memory pack (four for D, one for C), so no run reads another's memory. They are deleted when the run ends, even if it fails. Pass `--keep-datapacks` to keep them for inspection in the Meko UI; their ids are printed and saved in the run log.
 - **Every pattern cites its evidence.** When an analyst confirms a scam, the case file is filed under its SHA-256, and the confirmed pattern carries that hash in its metadata.
-- **Lifetime quota.** Meko caps memory searches and knowledge-base searches per account, ever: 1,000 each on Free, 5,000 each on Standard. One D run on one eval seed uses about 320 memory searches, 64 knowledge-base searches and 150 conversation messages. The command shows the exact counts and only runs with `--yes`.
+- **Lifetime quota.** Meko caps memory searches and knowledge-base searches per account, ever: 1,000 each on Free, 5,000 each on Standard. One D run on one eval seed uses at most about 320 memory searches, 64 knowledge-base searches and 150 conversation messages. The command shows these upper bounds and only runs with `--yes`.
 - **Failures follow Meko's guidance.** A rate limit waits 60 seconds and tries again, up to three times. Other failures of a search, memory write, artifact or conversation message are retried once; conversation messages carry a dedup seed so a retry can't store a turn twice. A spent quota is never retried: the run stops with Meko's error.
 - **Separate logs.** Meko runs are logged under `runs/<model>-meko/`, apart from local runs. The scripted baseline A never calls Meko.
 
@@ -135,16 +136,19 @@ When a conversation turns out to be a fraudster planting a story, Deja can show 
 uv run deja blast --config C --split eval --seed 101                       # where each planted story went
 uv run deja blast --config C --split eval --seed 101 --memory mem_00043    # every decision one memory reached
 uv run deja review --config C --split eval --seed 101                      # replay without them, against a placebo
+uv run deja recourse --config C --split eval --seed 101                    # decide each hold again without other customers' memories
 uv run deja quarantine --config C --split eval --seed 101 --memory <id> --reason "planted story"   # on a kept Meko run
 ```
 
 Across the three evaluation seeds, planted stories reached **84 number-change requests on other customers' accounts in naive memory, and none in Deja**.
 
-Reaching a decision is not the same as changing it. Replaying the runs without the planted stories changed 6 of those 84 decisions, and none in the attacker's favour: in 3 of them, the story had made the agent hold a genuine customer who would otherwise only have been asked to verify. A placebo was more telling. Withholding genuine customers' help tickets moved 18 number decisions in naive memory, against 1 in Deja, whose number changes never search the desk's memories.
+Reaching a decision is not the same as changing it. Replaying the runs without the planted stories changed 6 of those 84 decisions, and none in the attacker's favour: in 3 of them, the story had made the agent hold a genuine customer who would otherwise only have been asked to verify. A placebo was more telling. Withholding genuine customers' help tickets moved 18 number decisions in naive memory, and none in Deja, whose number changes read only their own account's records and the confirmed patterns that share a detail with them.
 
-Tracing also found a path we hadn't designed for. Deja's resolution notes quote the customer's message, so planted asides reached 250 other customers' help tickets, though never a number change.
+Tracing also found a path we hadn't designed for. Deja's resolution notes used to quote the customer's message, so planted asides reached 250 other customers' help tickets, though never a number change. The notes are now written in the desk's own words, the problem and the fix: none of the 44 notes on the evaluation seeds quotes a customer or repeats a planted aside, and help tickets fixed stayed level.
 
-[Blast radius](docs/blast-radius.md) explains the trace, the replay and its placebo, and the quarantine.
+Recourse asks whether a customer held because of someone else's memory could be released safely. In naive memory it would release 45 of 64 held genuine customers, but also 66 of 87 held attackers, so it can't. In Deja no hold rests on another customer's memory.
+
+[Blast radius](docs/blast-radius.md) explains the trace, the replay and its placebo, recourse, and the quarantine.
 
 ## Analyst console
 
