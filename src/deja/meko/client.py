@@ -38,6 +38,15 @@ class CreatedDatapack(MekoRecord):
 
 DATAPACK_LIST = TypeAdapter(list[DatapackSummary])
 REQUEST_TIMEOUT = httpx2.Timeout(30.0, read=300.0)
+CONNECT_RETRIES = 10
+
+
+def meko_http_client(api_key: str, *, connect_retries: int = CONNECT_RETRIES) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=REQUEST_TIMEOUT,
+        transport=httpx2.AsyncHTTPTransport(retries=connect_retries),
+    )
 
 
 class MekoClient:
@@ -48,12 +57,7 @@ class MekoClient:
         self._session: ClientSession | None = None
 
     async def __aenter__(self) -> Self:
-        http_client = await self._stack.enter_async_context(
-            httpx2.AsyncClient(
-                headers={"Authorization": f"Bearer {self._api_key}"},
-                timeout=REQUEST_TIMEOUT,
-            )
-        )
+        http_client = await self._stack.enter_async_context(meko_http_client(self._api_key))
         read, write = await self._stack.enter_async_context(
             streamable_http_client(self._url, http_client=http_client)
         )
